@@ -1338,15 +1338,16 @@ TEST_CASE("EOS_base: scalar and gradient interpolation agree at a seam") {
 }
 
 namespace {
-//! integrated T^{tau mu} and J^tau of an (nx, ny, 1) arena
+//! integrated T^{tau mu} and J^tau_{B,Q,S} of an (nx, ny, 1) arena
 void gridContent(
-    const Fields &f, const EOS &eos, double dx, double dy, double out[5]) {
-    for (int m = 0; m < 5; m++) out[m] = 0.;
+    const Fields &f, const EOS &eos, double dx, double dy, TJbVec &out) {
+    out.fill(0.);
     for (int ix = 0; ix < f.nX(); ix++)
         for (int iy = 0; iy < f.nY(); iy++) {
             const int idx = f.getFieldIdx(ix, iy, 0);
             const double e = f.e_[idx];
-            const double P = eos.get_pressure(e, f.rhob_[idx]);
+            const double P =
+                eos.get_pressure(e, f.rhob_[idx], f.rhoq_[idx], f.rhos_[idx]);
             const double Pi = f.piBulk_[idx] + f.piBulkChem_[idx];
             for (int m = 0; m < 4; m++) {
                 const double g = (m == 0 ? -1. : 0.);
@@ -1357,6 +1358,8 @@ void gridContent(
             }
             out[4] +=
                 dx * dy * (f.rhob_[idx] * f.u_[0][idx] + f.Wmunu_[10][idx]);
+            out[5] += dx * dy * f.rhoq_[idx] * f.u_[0][idx];
+            out[6] += dx * dy * f.rhos_[idx] * f.u_[0][idx];
         }
 }
 }  // namespace
@@ -1393,7 +1396,7 @@ TEST_CASE("Evolve: coarsening conserves content on odd and singleton grids") {
                 arena.piBulkChem_[idx] = 0.;
             }
         }
-        double before[5], after[5];
+        TJbVec before, after;
         gridContent(arena, eos, DATA.delta_x, DATA.delta_y, before);
         evolve.regridTransverse({&arena}, 0., true);
         CHECK(arena.nX() == 3);
@@ -1572,6 +1575,71 @@ TEST_CASE("Evolve: coarsening a dilute, viscous edge gives physical cells") {
     CHECK(piMax < arena.e_[idx]);
 }
 
+TEST_CASE("BeastMode padding and coarsening preserve the transverse origin") {
+    InitData data = defaultParameters("");
+    data.nx = 15;
+    data.ny = 15;
+    data.neta = 1;
+    data.delta_x = data.delta_y = 0.5;
+    data.x_size = data.y_size = 7.;
+    data.gridPadding = 0.2;
+    data.fac_x = data.fac_y = 1;
+    data.x_min = 1.;
+    data.y_min = -6.;
+    data.useEpsFO = 1;
+    data.freeze_eps_flag = 0;
+    data.N_freeze_out = 1;
+    data.eps_freeze_min = data.eps_freeze_max = 0.4;
+    EOS eos(0);
+    Evolve evolve(eos, data, nullptr);
+    evolve.initialize_freezeout_surface_info();
+    Fields arena(data.nx, data.ny, data.neta);
+    for (int iy = 0; iy < arena.nY(); iy++) {
+        for (int ix = 0; ix < arena.nX(); ix++) {
+            const int idx = arena.getFieldIdx(ix, iy, 0);
+            arena.e_[idx] = 1.;
+            arena.rhob_[idx] = 0.1 + 0.01 * ix;
+            arena.rhoq_[idx] = 0.05 + 0.003 * iy;
+            arena.rhos_[idx] = -0.01;
+            arena.u_[1][idx] = 0.02 * ix;
+            arena.u_[2][idx] = 0.01 * iy;
+            arena.u_[3][idx] = 0.1;
+            arena.u_[0][idx] = std::sqrt(
+                1. + arena.u_[1][idx] * arena.u_[1][idx]
+                + arena.u_[2][idx] * arena.u_[2][idx]
+                + arena.u_[3][idx] * arena.u_[3][idx]);
+        }
+    }
+    arena.e_[arena.getFieldIdx(2, 7, 0)] = 3.;
+    arena.e_[arena.getFieldIdx(7, 7, 0)] = 4.;
+    TJbVec before, after;
+    gridContent(arena, eos, data.delta_x, data.delta_y, before);
+    const auto sides = evolve.fluidNearGridEdge(arena);
+    const std::array<bool, 4> expected = {true, false, false, false};
+    CHECK(sides == expected);
+
+    evolve.regridTransverse({&arena}, data.gridPadding, false, sides);
+    REQUIRE(arena.nX() == 16);
+    REQUIRE(arena.nY() == 15);
+    CHECK(data.xMin() == 0.5);
+    CHECK(data.xMax() == 8.);
+    CHECK(data.yMin() == -6.);
+    CHECK(data.yMax() == 1.);
+    CHECK(data.xAt(8) == 4.5);
+    CHECK(arena.e_[arena.getFieldIdx(8, 7, 0)] == 4.);
+    gridContent(arena, eos, data.delta_x, data.delta_y, after);
+    for (size_t m = 0; m < before.size(); m++)
+        CHECK(after[m] == doctest::Approx(before[m]).epsilon(1e-10).scale(1.));
+
+    evolve.regridTransverse({&arena}, 0., true);
+    CHECK(data.nx == 8);
+    CHECK(data.ny == 8);
+    CHECK(data.xMin() == 0.75);
+    CHECK(data.xMax() == 7.75);
+    CHECK(data.yMin() == -6.);
+    CHECK(data.yMax() == 1.);
+}
+
 TEST_CASE("Evolve: enlarging the grid conserves T^{tau mu}, J^tau") {
     // padding cells were damped copies of the edge cells on top of them,
     // which added their content (3e-4 of the energy per enlargement in a
@@ -1611,7 +1679,7 @@ TEST_CASE("Evolve: enlarging the grid conserves T^{tau mu}, J^tau") {
             arena.piBulkChem_[idx] = 0.;
         }
     }
-    double before[5], after[5];
+    TJbVec before, after;
     gridContent(arena, eos, DATA.delta_x, DATA.delta_y, before);
     evolve.regridTransverse({&arena}, 1., false);
     REQUIRE(arena.nX() == 7);
@@ -2268,6 +2336,8 @@ TEST_CASE("Asymmetric string grids conserve the integrated source totals") {
                 CHECK(width == 0.1);
             }
             if (data.dynamicGridDetermination) {
+                CHECK(data.xMin() + data.xMax() == doctest::Approx(0.16));
+                CHECK(data.yMin() + data.yMax() == doctest::Approx(-0.22));
                 CHECK(data.etaMin() == doctest::Approx(1.2 - 5. * width));
                 CHECK(data.etaMax() == doctest::Approx(7.8 + 5. * width));
                 if (capped) {
@@ -2279,6 +2349,8 @@ TEST_CASE("Asymmetric string grids conserve the integrated source totals") {
                     CHECK(data.delta_eta <= width / 2.);
                 }
             } else {
+                CHECK(data.xMin() == -2.);
+                CHECK(data.yMin() == -2.);
                 CHECK(data.etaMin() == 0.);
                 CHECK(data.etaMax() == 9.);
             }
@@ -2298,11 +2370,9 @@ TEST_CASE("Asymmetric string grids conserve the integrated source totals") {
                         const double ch = cosh(eta);
                         const double sh = sinh(eta);
                         for (int ix = 0; ix < data.nx; ++ix) {
-                            const double x =
-                                -data.x_size / 2. + ix * data.delta_x;
+                            const double x = data.xAt(ix);
                             for (int iy = 0; iy < data.ny; ++iy) {
-                                const double y =
-                                    -data.y_size / 2. + iy * data.delta_y;
+                                const double y = data.yAt(iy);
                                 EnergyFlowVec j {};
                                 source.get_hydro_energy_source(
                                     t, x, y, eta, u, j);
@@ -2338,6 +2408,8 @@ TEST_CASE("Device kernels reproduce the strings source of Advance") {
         InitData DATA = (viscous ? viscousDeviceParameters(0)
                                  : idealDeviceParameters(false, 0));
         DATA.initName = file;
+        DATA.x_min = -1.7;
+        DATA.y_min = -1.1;
         DATA.eta_min = -0.65;
         DATA.Initial_profile = 13;
         DATA.turn_on_rhob = 1;
@@ -2717,30 +2789,31 @@ TEST_CASE("Device grid-edge check equals the host one") {
         REQUIRE(dh != nullptr);
         REQUIRE(!dh->hostCurrent());
         const int bands[3][2] = {{1, 1}, {2, 3}, {6, 5}};
-        double devMax[3];
+        std::array<double, 4> devMax[3];
         for (int k = 0; k < 3; k++)
             devMax[k] = dh->edgeMaxE(*fpCurr, bands[k][0], bands[k][1]);
-        const bool devNear = evolve.fluidNearGridEdge(*fpCurr);
+        const auto devNear = evolve.fluidNearGridEdge(*fpCurr);
         evolve.syncHost(*fpCurr, *fpPrev);
         REQUIRE(dh->hostCurrent());
         const int nx = DATA.nx, ny = DATA.ny;
         for (int k = 0; k < 3; k++) {
             CAPTURE(k);
             const int bx = bands[k][0], by = bands[k][1];
-            double hostMax = 0.;
-            int nBand = 0;
-            for (int ieta = 0; ieta < DATA.neta; ieta++)
-                for (int iy = 0; iy < ny; iy++)
-                    for (int ix = 0; ix < nx; ix++)
-                        if (ix < bx || ix >= nx - bx || iy < by
-                            || iy >= ny - by) {
-                            hostMax = std::max(
-                                hostMax,
-                                fpCurr->e_[fpCurr->getFieldIdx(ix, iy, ieta)]);
-                            nBand++;
+            std::array<double, 4> hostMax {};
+            for (int ieta = 0; ieta < DATA.neta; ieta++) {
+                for (int iy = 0; iy < ny; iy++) {
+                    for (int ix = 0; ix < nx; ix++) {
+                        const bool inBand[] = {
+                            ix < bx, ix >= nx - bx, iy < by, iy >= ny - by};
+                        const double e =
+                            fpCurr->e_[fpCurr->getFieldIdx(ix, iy, ieta)];
+                        for (size_t side = 0; side < hostMax.size(); side++) {
+                            if (inBand[side])
+                                hostMax[side] = std::max(hostMax[side], e);
                         }
-            CHECK(nBand < nx * ny * DATA.neta);
-            CHECK(hostMax > 0.);
+                    }
+                }
+            }
             CHECK(devMax[k] == hostMax);
         }
         // the host path now (the Fields are current)

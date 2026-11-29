@@ -790,18 +790,19 @@ def _fireball_2d_params(x, tau0, e_fo, **kw):
     return params
 
 
-def woods_saxon_2d(x, e0=60., R=2.0, a=0.25):
+def woods_saxon_2d(x, y, e0=60., R=2.0, a=0.25, x_center=0.):
     """flat-top fireball with a sharp edge (e in GeV/fm^3)"""
-    X, Y = np.meshgrid(x, x, indexing="ij")
-    r = np.hypot(X, Y / 1.1)
+    X, Y = np.meshgrid(x, y, indexing="ij")
+    r = np.hypot(X - x_center, Y / 1.1)
     return e0 / (1. + np.exp((r - R) / a))
 
 
-def _write_2d_fireball(wd, n, size, tau0):
+def _write_2d_fireball(wd, n, size, tau0, ny=None, x_center=0.):
     x = np.linspace(-size / 2., size / 2., n)
-    e = woods_saxon_2d(x)
+    y = (np.arange(ny) - (ny - 1) / 2.) * (size / (n - 1)) if ny else x
+    e = woods_saxon_2d(x, y, x_center=x_center)
     zero = np.zeros_like(e)
-    write_ipglasma_file(os.path.join(wd, "ic.dat"), x, x, e, zero, zero,
+    write_ipglasma_file(os.path.join(wd, "ic.dat"), x, y, e, zero, zero,
                         zero, tau0)
     return x
 
@@ -809,7 +810,8 @@ def _write_2d_fireball(wd, n, size, tau0):
 def test_beastmode3(r):
     # dx = 0.19 fm, dtau = 0.02 fm/c: after 192 steps dx/(2 dtau) < 5, so
     # beastMode 3 doubles dtau and coarsens the grid. The fireball fits in
-    # the 8.36 fm start grid at tau0 but outgrows it later.
+    # the starting grid at tau0. Its center is offset toward x-, so the
+    # first enlargement adds cells on that face only.
     # beastModeCoarsenTolerance = 0 keeps the step-count schedule: the
     # default dynamic trigger judges this steep fireball too curved to
     # coarsen before it freezes out, and this test is about the remap
@@ -818,27 +820,35 @@ def test_beastmode3(r):
     # about the grid changes, not the face scheme
     tau0, e_fo = 0.6, 0.3
     ref = r.workdir("beastmode3_reference")
-    x = _write_2d_fireball(ref, 161, 30.4, tau0)
+    x = _write_2d_fireball(ref, 161, 30.4, tau0, x_center=-0.38)
     log, _, t_ref = r.run(ref, _fireball_2d_params(
         x, tau0, e_fo, face_reconstruction=1))
     check("All cells frozen out" in log, "reference run did not freeze out")
     f_ref = surface_fluxes(read_surface(ref))
 
     bm = r.workdir("beastmode3")
-    x = _write_2d_fireball(bm, 45, 8.36, tau0)
-    check(woods_saxon_2d(x)[0].max() < 0.05 and woods_saxon_2d(x)[:, 0].max()
-          < 0.05, "the initial state does not fit in the start grid")
+    x = _write_2d_fireball(bm, 45, 8.36, tau0, ny=65, x_center=-0.38)
     log, _, t_bm = r.run(bm, _fireball_2d_params(
         x, tau0, e_fo, beastMode=3, gridPadding=2.0,
+        Y_grid_size_in_fm=12.16, Grid_size_in_y=65,
         beastModeCoarsenTolerance=0.))
     check("All cells frozen out" in log, "beastMode 3 run did not freeze out")
-    nenlarge = log.count("BeastMode: enlarged the grid")
+    enlargements = [line for line in log.splitlines()
+                    if "BeastMode: enlarged the grid" in line]
+    nenlarge = len(enlargements)
     ncoarsen = log.count(", dx = ")
     print("    beastMode 3: enlarged the grid {} times, doubled dtau and "
           "coarsened {} times".format(nenlarge, ncoarsen))
     check(nenlarge > 0, "beastMode 3 never enlarged the grid")
+    check("on x-, nx = 55, ny = 65, x_min = -6.08 fm, x_max = 4.18 fm"
+          in enlargements[0], "unexpected first enlargement: " + enlargements[0])
     check(ncoarsen > 0, "beastMode 3 never coarsened the grid")
-    f_bm = surface_fluxes(read_surface(bm))
+    surface = read_surface(bm)
+    f_bm = surface_fluxes(surface)
+    weights = surface[:, 0] * np.sum(surface[:, 4:8] * surface[:, 8:12], axis=1)
+    centroid = np.average(surface[:, 1], weights=weights)
+    report("|surface x centroid - initial x center| (fm)",
+           abs(centroid + 0.38), 0.01)
     print("    reference: {} cells, {:.1f} s; beastMode 3: {} cells, {:.1f} s"
           .format(f_ref["n"], t_ref, f_bm["n"], t_bm))
     report("|S_beast / S_ref - 1| (entropy flux)", rel(f_bm["S"], f_ref["S"]),
@@ -1721,9 +1731,10 @@ def test_gpu_backend_freezeout(r):
     cases.append(("3D viscous fireball", fireball))
 
     def beast(wd, backend):
-        x = _write_2d_fireball(wd, 45, 8.36, tau0)
-        return _fireball_2d_params(x, tau0, e_fo, beastMode=3,
-                                   gridPadding=2.0, **gpu(backend))
+        x = _write_2d_fireball(wd, 45, 8.36, tau0, ny=65, x_center=0.38)
+        return _fireball_2d_params(x, tau0, e_fo, beastMode=3, gridPadding=2.0,
+                                   Y_grid_size_in_fm=12.16, Grid_size_in_y=65,
+                                   **gpu(backend))
     cases.append(("beastMode 3", beast))
 
     have = {k: True for k in GPU_KEYS[1:]}

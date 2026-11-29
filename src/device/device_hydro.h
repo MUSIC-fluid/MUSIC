@@ -36,6 +36,7 @@
 #ifndef SRC_DEVICE_DEVICE_HYDRO_H_
 #define SRC_DEVICE_DEVICE_HYDRO_H_
 
+#include <array>
 #include <cstring>
 #include <memory>
 #include <string>
@@ -222,10 +223,8 @@ class DeviceHydro {
     //! the host receives kCoarsenVals values per (eta, x) row, not the
     //! slice. Sums: e, e de, e du; maxima: de, du; the cell count
     void coarseningSums(double eThreshold, double sums[6]);
-    //! the largest e of the current slice of the last step (the Fields
-    //! curr) within bandX (bandY) cells of the x (y) edges, reduced on the
-    //! device (Evolve::fluidNearGridEdge, which used syncShell)
-    double edgeMaxE(const Fields &curr, int bandX, int bandY);
+    //! The maximum e in each transverse edge band (x-, x+, y-, y+).
+    std::array<double, 4> edgeMaxE(const Fields &curr, int bandX, int bandY);
 
   private:
     const InitData &DATA;

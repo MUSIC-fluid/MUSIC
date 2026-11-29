@@ -469,8 +469,8 @@ int Cell_info::OutputEvolutionDataXYEta_chun(Fields &arena, double tau) {
     const double output_dx = DATA.delta_x * n_skip_x;
     const double output_dy = DATA.delta_y * n_skip_y;
     const double output_deta = DATA.delta_eta * n_skip_eta;
-    const double output_xmin = -DATA.x_size / 2.;
-    const double output_ymin = -DATA.y_size / 2.;
+    const double output_xmin = DATA.xMin();
+    const double output_ymin = DATA.yMin();
     const double output_etamin = DATA.etaMin();
 
     int nVar_per_cell =
@@ -675,8 +675,8 @@ void Cell_info::OutputEvolutionDataXYEta_MLtraining(Fields &arena, double tau) {
     const double output_dx = DATA.delta_x * n_skip_x;
     const double output_dy = DATA.delta_y * n_skip_y;
     const double output_deta = DATA.delta_eta * n_skip_eta;
-    const double output_xmin = -DATA.x_size / 2.;
-    const double output_ymin = -DATA.y_size / 2.;
+    const double output_xmin = DATA.xMin();
+    const double output_ymin = DATA.yMin();
     const double output_etamin = DATA.etaMin();
 
     int nVar_per_cell = 13;
@@ -944,8 +944,8 @@ void Cell_info::OutputEvolutionDataXYEta_vorticity(
     const double output_dx = DATA.delta_x * n_skip_x;
     const double output_dy = DATA.delta_y * n_skip_y;
     const double output_deta = DATA.delta_eta * n_skip_eta;
-    const double output_xmin = -DATA.x_size / 2.;
-    const double output_ymin = -DATA.y_size / 2.;
+    const double output_xmin = DATA.xMin();
+    const double output_ymin = DATA.yMin();
     const double output_etamin = DATA.etaMin();
 
     const int nVar_per_cell = 35;
@@ -1184,8 +1184,8 @@ void Cell_info::compute_Lmunu(
                 const double cosh_eta = cosh(eta_s);
                 const double sinh_eta = sinh(eta_s);
                 const double t_local = tau * cosh_eta;
-                const double x_local = -DATA.x_size / 2.0 + ix * dx;
-                const double y_local = -DATA.y_size / 2.0 + iy * dy;
+                const double x_local = DATA.xMin() + ix * dx;
+                const double y_local = DATA.yMin() + iy * dy;
                 const double z_local = tau * sinh_eta;
 
                 const double e_local = arena.e_[Idx];
@@ -1301,8 +1301,8 @@ void Cell_info::compute_angular_momentum(
                 const double cosh_eta = cosh(eta_s);
                 const double sinh_eta = sinh(eta_s);
                 const double t_local = tau * cosh_eta;
-                const double x_local = -DATA.x_size / 2. + ix * dx;
-                const double y_local = -DATA.y_size / 2. + iy * dy;
+                const double x_local = DATA.xMin() + ix * dx;
+                const double y_local = DATA.yMin() + iy * dy;
                 const double z_local = tau * sinh_eta;
 
                 const double e_local = arena.e_[Idx];
@@ -1837,9 +1837,9 @@ void Cell_info::Gubser_flow_check_file(Fields &arena, const double tau) {
     ofstream output_file(filename.str().c_str());
 
     double dx = DATA.delta_x;
-    double x_min = -DATA.x_size / 2.;
+    double x_min = DATA.xMin();
     double dy = DATA.delta_y;
-    double y_min = -DATA.y_size / 2.;
+    double y_min = DATA.yMin();
     for (int ix = 0; ix < arena.nX(); ix++)
         for (int iy = 0; iy < arena.nY(); iy++) {
             double x_local = x_min + ix * dx;
@@ -1924,8 +1924,8 @@ void Cell_info::output_evolution_for_movie(Fields &arena, const double tau) {
         const double output_dx = DATA.delta_x * n_skip_x;
         const double output_dy = DATA.delta_y * n_skip_y;
         const double output_deta = DATA.delta_eta * n_skip_eta;
-        const double output_xmin = -DATA.x_size / 2.;
-        const double output_ymin = -DATA.y_size / 2.;
+        const double output_xmin = DATA.xMin();
+        const double output_ymin = DATA.yMin();
         const double output_etamin = DATA.etaMin();
         float header[] = {static_cast<float>(DATA.tau0),
                           static_cast<float>(output_dtau),
@@ -2158,8 +2158,8 @@ void Cell_info::output_vorticity_distribution(
 
     for (int ix = 0; ix < arena_curr.nX(); ix++) {
         for (int iy = 0; iy < arena_curr.nY(); iy++) {
-            const double x_local = -DATA.x_size / 2. + ix * DATA.delta_x;
-            const double y_local = -DATA.y_size / 2. + iy * DATA.delta_y;
+            const double x_local = DATA.xAt(ix);
+            const double y_local = DATA.yAt(iy);
 
             VorticityVec omega_kSP = {0.0};
             VorticityVec omega_k = {0.0};
@@ -2702,8 +2702,8 @@ void Cell_info::output_momentum_anisotropy_vs_etas(
         for (int iy = 0; iy < arena.nY(); iy++)
             for (int ix = 0; ix < arena.nX(); ix++) {
                 int fieldIdx = arena.getFieldIdx(ix, iy, ieta);
-                double x_local = -DATA.x_size / 2. + ix * DATA.delta_x;
-                double y_local = -DATA.y_size / 2. + iy * DATA.delta_y;
+                double x_local = DATA.xAt(ix);
+                double y_local = DATA.yAt(iy);
                 double e_local = arena.e_[fieldIdx];      // 1/fm^4
                 double nB_local = arena.rhob_[fieldIdx];  // 1/fm^3
                 double nQ_local = arena.rhoq_[fieldIdx];  // 1/fm^3
@@ -2746,12 +2746,12 @@ void Cell_info::output_momentum_anisotropy_vs_etas(
         for (int iy = 0; iy < arena.nY(); iy++)
             for (int ix = 0; ix < arena.nX(); ix++) {
                 int fieldIdx = arena.getFieldIdx(ix, iy, ieta);
-                double x_ed = -DATA.x_size / 2. + ix * DATA.delta_x - x_ed_o;
-                double y_ed = -DATA.y_size / 2. + iy * DATA.delta_y - y_ed_o;
-                double x_nB = -DATA.x_size / 2. + ix * DATA.delta_x - x_nB_o;
-                double y_nB = -DATA.y_size / 2. + iy * DATA.delta_y - y_nB_o;
-                double x_nQ = -DATA.x_size / 2. + ix * DATA.delta_x - x_nQ_o;
-                double y_nQ = -DATA.y_size / 2. + iy * DATA.delta_y - y_nQ_o;
+                double x_ed = DATA.xAt(ix) - x_ed_o;
+                double y_ed = DATA.yAt(iy) - y_ed_o;
+                double x_nB = DATA.xAt(ix) - x_nB_o;
+                double y_nB = DATA.yAt(iy) - y_nB_o;
+                double x_nQ = DATA.xAt(ix) - x_nQ_o;
+                double y_nQ = DATA.yAt(iy) - y_nQ_o;
                 double r_ed = sqrt(x_ed * x_ed + y_ed * y_ed);
                 double r_nB = sqrt(x_nB * x_nB + y_nB * y_nB);
                 double r_nQ = sqrt(x_nQ * x_nQ + y_nQ * y_nQ);
@@ -3029,8 +3029,8 @@ void Cell_info::output_momentum_anisotropy_vs_tau(
         std::array<double, 3> cm = {0.0, 0.0, 0.0};
         for (int ix = 0; ix < arena.nX(); ix++) {
             int fieldIdx = arena.getFieldIdx(ix, iy, ieta);
-            double x_local = -DATA.x_size / 2. + ix * DATA.delta_x;
-            double y_local = -DATA.y_size / 2. + iy * DATA.delta_y;
+            double x_local = DATA.xAt(ix);
+            double y_local = DATA.yAt(iy);
             double e_local = arena.e_[fieldIdx];  // 1/fm^4
             double gamma_perp = arena.u_[0][fieldIdx];
             cm[0] += x_local * e_local * gamma_perp;
@@ -3085,8 +3085,8 @@ void Cell_info::output_momentum_anisotropy_vs_tau(
         ThermalVec thermalVec;
         for (int ix = 0; ix < arena.nX(); ix++) {
             int fieldIdx = arena.getFieldIdx(ix, iy, ieta);
-            double x_local = (-DATA.x_size / 2. + ix * DATA.delta_x - x_o);
-            double y_local = (-DATA.y_size / 2. + iy * DATA.delta_y - y_o);
+            double x_local = (DATA.xAt(ix) - x_o);
+            double y_local = (DATA.yAt(iy) - y_o);
             double r_local = sqrt(x_local * x_local + y_local * y_local);
             double phi_local = atan2(y_local, x_local);
 

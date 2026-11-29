@@ -160,10 +160,8 @@ void HydroSourceTmunu::get_hydro_energy_source(
     if (!is_active_at(tau)) return;
 
     // Compute indices from positions
-    const int ix =
-        static_cast<int>((x + DATA.x_size / 2.) / DATA.delta_x + 0.1);
-    const int iy =
-        static_cast<int>((y + DATA.y_size / 2.) / DATA.delta_y + 0.1);
+    const int ix = static_cast<int>((x - DATA.xMin()) / DATA.delta_x + 0.1);
+    const int iy = static_cast<int>((y - DATA.yMin()) / DATA.delta_y + 0.1);
 
     // Bounds checking
     if (ix < 0 || ix >= DATA.nx || iy < 0 || iy >= DATA.ny) {

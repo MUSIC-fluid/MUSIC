@@ -233,7 +233,7 @@ __global__ void cudaEdgeMax(
     Real *out) {
     const int row = blockIdx.x * blockDim.x + threadIdx.x;
     if (row >= nx * neta) return;
-    music_device::kernelEdgeMaxRow(nx, ny, neta, bandX, bandY, s, out, row);
+    music_device::kernelEdgeMaxRow(nx, ny, bandX, bandY, s, out, row);
 }
 
 //! the kernels, for their block sizes and the profile
@@ -702,7 +702,7 @@ struct Device : public DeviceBase {
     int edgeMax(
         int bandX, int bandY, void *out, size_t outBytes, char *err,
         int len) {
-        if (outBytes < sizeof(Real) * nx * neta) {
+        if (outBytes < sizeof(Real) * music_device::kEdgeVals * nx * neta) {
             if (err) snprintf(err, len, "CUDA: the edge buffer is too small");
             return 1;
         }

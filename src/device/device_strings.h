@@ -38,8 +38,8 @@ enum StrHead {
     kStrRhob,       // DATA.turn_on_rhob
     kStrQS,         // DATA.turn_on_QS
     kStrDtau,       // DATA.delta_tau
-    kStrXSize,      // DATA.x_size, y_size, etaMin()
-    kStrYSize,
+    kStrXMin,       // DATA.xMin(), yMin(), etaMin()
+    kStrYMin,
     kStrEtaMin,
     kStrDx,  // DATA.delta_x, delta_y, delta_eta
     kStrDy,
@@ -472,8 +472,8 @@ MD_FN void kernelStringSource(
     const Real tauRk = P.tau + Real(P.rkFlag) * P.dtau;
     // as in Advance::AdvanceIt and FirstRKStepT
     Real eta_s_local = S[kStrEtaMin] + Real(ieta) * S[kStrDeta];
-    Real x_local = -S[kStrXSize] / Real(2.) + Real(ix) * S[kStrDx];
-    Real y_local = -S[kStrYSize] / Real(2.) + Real(iy) * S[kStrDy];
+    Real x_local = S[kStrXMin] + Real(ix) * S[kStrDx];
+    Real y_local = S[kStrYMin] + Real(iy) * S[kStrDy];
     Real qi_source[7] = {Real(0.), Real(0.), Real(0.), Real(0.),
                          Real(0.), Real(0.), Real(0.)};
     Real j_mu[4];

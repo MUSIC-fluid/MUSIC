@@ -149,8 +149,9 @@ int Evolve::EvolveIt(
         std::vector<Fields *> resizeOnly = {fpNext};
         (storeFreezeoutPrev ? remapFields : resizeOnly)
             .push_back(&freezeoutFieldPrev);
-        const auto regrid = [&](double padding, bool coarsen) {
-            regridTransverse(remapFields, padding, coarsen);
+        const auto regrid = [&](double padding, bool coarsen,
+                                const TransverseSides &sides) {
+            regridTransverse(remapFields, padding, coarsen, sides);
             for (Fields *f : resizeOnly)
                 f->resizeFields(DATA.nx, DATA.ny, f->nEta());
         };
@@ -234,7 +235,7 @@ int Evolve::EvolveIt(
                 }
                 if (coarsenGrid) {
                     grid_info.noteRegrid(*fpCurr, tau);
-                    regrid(0., true);
+                    regrid(0., true, {});
                 }
                 ghostsStale = true;
                 // the previous slices are one old time step behind; shift
@@ -263,21 +264,27 @@ int Evolve::EvolveIt(
         }
         // enlarge the transverse grid whenever the fluid above the
         // freeze-out energy density approaches the grid edge
-        if (!stringsActive && DATA.beastMode == 3 && DATA.gridPadding > 0.
-            && fluidNearGridEdge(*fpCurr)) {
-            // add at least one cell per side; a padding smaller than dx
-            // would leave the grid unchanged and repeat this every step
-            const double padding = std::max(
-                DATA.gridPadding, std::max(DATA.delta_x, DATA.delta_y));
+        const TransverseSides sides =
+            (!stringsActive && DATA.beastMode == 3 && DATA.gridPadding > 0.)
+                ? fluidNearGridEdge(*fpCurr)
+                : TransverseSides {};
+        if (std::any_of(
+                sides.begin(), sides.end(), [](bool side) { return side; })) {
             syncAll();
             grid_info.noteRegrid(*fpCurr, tau);
-            regrid(padding, false);
+            regrid(DATA.gridPadding, false, sides);
             ghostsStale = true;
-            music_message << "BeastMode: enlarged the grid by " << padding
-                          << " fm on each side, nx = " << DATA.nx
-                          << ", ny = " << DATA.ny
-                          << ", x_size = " << DATA.x_size
-                          << " fm, y_size = " << DATA.y_size << " fm";
+            music_message << "BeastMode: enlarged the grid at tau = " << tau
+                          << " fm/c on";
+            const char *sideNames[] = {" x-", " x+", " y-", " y+"};
+            for (size_t side = 0; side < sides.size(); side++) {
+                if (sides[side]) music_message << sideNames[side];
+            }
+            music_message << ", nx = " << DATA.nx << ", ny = " << DATA.ny
+                          << ", x_min = " << DATA.xMin()
+                          << " fm, x_max = " << DATA.xMax()
+                          << " fm, y_min = " << DATA.yMin()
+                          << " fm, y_max = " << DATA.yMax() << " fm";
             music_message.flush("info");
         }
         // the freeze-out and output stencils read past the grid edge
@@ -674,47 +681,56 @@ void Evolve::store_previous_step_for_freezeout(
 }
 
 void Evolve::regridTransverse(
-    const std::vector<Fields *> &fieldList, double gridPadding, bool coarsen) {
-    if (deviceHydro_) deviceHydro_->invalidate();
-    // update the transverse grid information in DATA and remap all fields
-    // coarsen = true : double dx and dy (coarse grid stays centred at 0)
-    // gridPadding > 0: add gridPadding [fm] of padding cells on both sides
+    const std::vector<Fields *> &fieldList, double gridPadding, bool coarsen,
+    const TransverseSides &sides) {
     if (fieldList.empty()) return;
+    if (deviceHydro_) deviceHydro_->invalidate();
     const int nxOld = fieldList[0]->nX();
     const int nyOld = fieldList[0]->nY();
-    // a dimension with a single cell is not coarsened (its spacing is
-    // only a normalisation, and doubling it would double the content)
-    const bool coarsenX = coarsen && nxOld > 1;
-    const bool coarsenY = coarsen && nyOld > 1;
-    if (coarsenX) DATA.delta_x = DATA.delta_x * 2;
-    if (coarsenY) DATA.delta_y = DATA.delta_y * 2;
-    // keep the transverse spacing of the freeze-out surface,
-    // fac_x * delta_x, where the step count allows it
-    if (coarsenX) DATA.fac_x = std::max(1, DATA.fac_x / 2);
-    if (coarsenY) DATA.fac_y = std::max(1, DATA.fac_y / 2);
-    const int gridOffset_x = static_cast<int>(gridPadding / DATA.delta_x);
-    const int gridOffset_y = static_cast<int>(gridPadding / DATA.delta_y);
-    // odd n -> (n+1)/2 points on the even sub-lattice,
-    // even n -> n/2 points at the centres of cell pairs
-    const int nxBase = coarsenX ? (nxOld + 1) / 2 : nxOld;
-    const int nyBase = coarsenY ? (nyOld + 1) / 2 : nyOld;
-    DATA.nx = nxBase + 2 * gridOffset_x;
-    DATA.ny = nyBase + 2 * gridOffset_y;
-    DATA.x_size = DATA.delta_x * (DATA.nx - 1);
-    DATA.y_size = DATA.delta_y * (DATA.ny - 1);
-    for (auto &field : fieldList) {
-        coarseGrainAndEnlargeGrid(*field, gridPadding, coarsen);
+
+    const auto regridAxis = [&](int nOld, bool padLow, bool padHigh, int &n,
+                                double &dx, double &size, double &origin,
+                                int &fac, double oldMin) {
+        const bool padAxis = gridPadding > 0. && (padLow || padHigh);
+        if (!coarsen && !padAxis) return 0;
+
+        int nBase = nOld;
+        // Even grids coarsen to pair midpoints, half an old cell from
+        // the lower bound. Odd grids keep every other cell center.
+        if (coarsen && nOld > 1) {
+            if (nOld % 2 == 0) oldMin += 0.5 * dx;
+            nBase = (nOld + 1) / 2;
+            dx *= 2.;
+            // Preserve the freeze-out spacing where the stride allows it.
+            fac = std::max(1, fac / 2);
+        }
+        // A triggered face gets at least one cell, even when padding < dx.
+        const int pad =
+            padAxis ? std::max(1, static_cast<int>(gridPadding / dx)) : 0;
+        const int low = padLow ? pad : 0;
+        const int high = padHigh ? pad : 0;
+        n = nBase + low + high;
+        size = dx * (n - 1);
+        origin = oldMin - low * dx;
+        return low;
+    };
+    const int padXLow = regridAxis(
+        nxOld, sides[0], sides[1], DATA.nx, DATA.delta_x, DATA.x_size,
+        DATA.x_min, DATA.fac_x, DATA.xMin());
+    const int padYLow = regridAxis(
+        nyOld, sides[2], sides[3], DATA.ny, DATA.delta_y, DATA.y_size,
+        DATA.y_min, DATA.fac_y, DATA.yMin());
+    for (Fields *field : fieldList) {
+        coarseGrainAndEnlargeGrid(
+            *field, gridPadding, coarsen, padXLow, padYLow);
     }
 }
 
 void Evolve::coarseGrainAndEnlargeGrid(
-    Fields &arenaCurr, double gridPadding, bool coarsen) {
-    // this function remaps the transverse grid onto DATA.nx x DATA.ny.
-    // coarsen = true: dx and dy are doubled (DATA.delta_x/y must already be
-    // the new spacings).
-    //   Old grid: n points at x_i = -(n-1)dx/2 + i dx.
-    //   New grid (before padding): (n+1)/2 points with spacing 2dx,
-    //   centred at x = 0.
+    Fields &arenaCurr, double gridPadding, bool coarsen, int padXLow,
+    int padYLow) {
+    // This function remaps the transverse grid onto DATA.nx x DATA.ny.
+    // Coarsening doubles the spacing in directions with more than one cell.
     //     n odd : new point j sits on old point 2j; use the 1/4-1/2-1/4
     //             filter over old points 2j-1, 2j, 2j+1. Neighbours outside
     //             the grid are dropped (not clamped), so every old cell
@@ -728,9 +744,8 @@ void Evolve::coarseGrainAndEnlargeGrid(
     //   u of the coarse cell are reconstructed from them, and pi^{mu nu}
     //   and q^mu are projected to be transverse to (and pi traceless with
     //   respect to) the reconstructed u.
-    // gridPadding > 0: gridPadding [fm] of padding cells is added on both
-    // sides. Padding cells copy the nearest edge cell of the original fluid
-    // with a weight damped by a Gaussian in the distance from that edge.
+    // Padding cells copy the nearest edge cell of the base grid with a
+    // weight damped by a Gaussian in the distance from that edge.
     // The edge cell and its copies share its content: their weights are
     // the damping factors divided by their sum, so the enlarged grid holds
     // the same T^{tau mu} and J^tau (copying the full edge cell added the
@@ -739,9 +754,6 @@ void Evolve::coarseGrainAndEnlargeGrid(
     // cells, with u kept and pi^{mu nu}, q^mu projected onto it.
     Fields arenaCopy(arenaCurr.nX(), arenaCurr.nY(), arenaCurr.nEta());
     store_previous_step_for_freezeout(arenaCurr, arenaCopy);
-    const int gridOffset_x = static_cast<int>(gridPadding / DATA.delta_x);
-    const int gridOffset_y = static_cast<int>(gridPadding / DATA.delta_y);
-    const double sigma = std::max(1e-6, 0.2 * gridPadding);
     arenaCurr.resizeFields(DATA.nx, DATA.ny, arenaCurr.nEta());
 
     struct Stencil {
@@ -754,6 +766,7 @@ void Evolve::coarseGrainAndEnlargeGrid(
     };
     // build the mapping from new to old indices along one direction
     auto buildStencils = [&](int nOld, int nNew, int offset, double dx) {
+        const double sigma = std::max(1e-6, 0.2 * std::max(gridPadding, dx));
         const bool coarsenDir = coarsen && nOld > 1;
         const int nBase = coarsenDir ? (nOld + 1) / 2 : nOld;
         std::vector<Stencil> stencils(nNew);
@@ -801,10 +814,10 @@ void Evolve::coarseGrainAndEnlargeGrid(
         }
         return stencils;
     };
-    const auto stencilX = buildStencils(
-        arenaCopy.nX(), arenaCurr.nX(), gridOffset_x, DATA.delta_x);
-    const auto stencilY = buildStencils(
-        arenaCopy.nY(), arenaCurr.nY(), gridOffset_y, DATA.delta_y);
+    const auto stencilX =
+        buildStencils(arenaCopy.nX(), arenaCurr.nX(), padXLow, DATA.delta_x);
+    const auto stencilY =
+        buildStencils(arenaCopy.nY(), arenaCurr.nY(), padYLow, DATA.delta_y);
 
     // W^{mu nu} index for (mu, nu) in tau, x, y, eta; q^mu is W[10 + mu]
     const int widx[4][4] = {
@@ -1079,10 +1092,8 @@ void Evolve::coarseGrainAndEnlargeGrid(
     }
 }
 
-bool Evolve::fluidNearGridEdge(Fields &arena) {
-    // returns true if any cell within a band near the transverse grid edges
-    // has energy density above the lowest freeze-out energy density
-    if (epsFO_list.empty()) return false;
+Evolve::TransverseSides Evolve::fluidNearGridEdge(const Fields &arena) {
+    if (epsFO_list.empty()) return {};
     const double eThreshold =
         (*std::min_element(epsFO_list.begin(), epsFO_list.end())) / hbarc;
     const int nx = arena.nX();
@@ -1099,25 +1110,28 @@ bool Evolve::fluidNearGridEdge(Fields &arena) {
         std::max(
             2 * DATA.fac_y + 2, static_cast<int>(std::ceil(
                                     0.5 * DATA.gridPadding / DATA.delta_y))));
-    // the state on the device: reduce the band there, without copying it
+    // Reduce the four bands on the device without copying the slice.
     if (deviceHydro_ && deviceHydro_->active()
-        && !deviceHydro_->hostCurrent())
-        return (deviceHydro_->edgeMaxE(arena, bandX, bandY) > eThreshold);
-    for (int ieta = 0; ieta < arena.nEta(); ieta++) {
-        for (int iy = 0; iy < ny; iy++) {
-            const bool yEdge = (iy < bandY || iy >= ny - bandY);
-            for (int ix = 0; ix < nx; ix++) {
-                if (!yEdge && ix >= bandX && ix < nx - bandX) {
-                    ix = nx - bandX - 1;  // skip the interior
-                    continue;
-                }
-                if (arena.e_[arena.getFieldIdx(ix, iy, ieta)] > eThreshold) {
-                    return true;
+        && !deviceHydro_->hostCurrent()) {
+        const auto maxima = deviceHydro_->edgeMaxE(arena, bandX, bandY);
+        return {
+            maxima[0] > eThreshold, maxima[1] > eThreshold,
+            maxima[2] > eThreshold, maxima[3] > eThreshold};
+    }
+    const auto anyHot = [&](int x0, int x1, int y0, int y1) {
+        for (int ieta = 0; ieta < arena.nEta(); ieta++) {
+            for (int iy = y0; iy < y1; iy++) {
+                for (int ix = x0; ix < x1; ix++) {
+                    if (arena.e_[arena.getFieldIdx(ix, iy, ieta)] > eThreshold)
+                        return true;
                 }
             }
         }
-    }
-    return false;
+        return false;
+    };
+    return {
+        anyHot(0, bandX, 0, ny), anyHot(nx - bandX, nx, 0, ny),
+        anyHot(0, nx, 0, bandY), anyHot(0, nx, ny - bandY, ny)};
 }
 
 Evolve::CoarseningError Evolve::coarseningError(Fields &arena, bool onDevice) {
@@ -1435,9 +1449,9 @@ int Evolve::FindFreezeOutSurface_Cornelius_XY(
     // inside an OpenMP loop, so it must not write the shared DATA itself
     bool hitGridBoundary = false;
     for (int ix = 0; ix < nx - fac_x && !hitGridBoundary; ix += fac_x) {
-        double x = ix * (DATA.delta_x) - (DATA.x_size / 2.0);
+        double x = DATA.xAt(ix);
         for (int iy = 0; iy < ny - fac_y; iy += fac_y) {
-            double y = iy * (DATA.delta_y) - (DATA.y_size / 2.0);
+            double y = DATA.yAt(iy);
             int Idx000 = arena_current.getFieldIdx(ix, iy, ieta);
             int Idx100 = arena_current.getFieldIdx(ix + fac_x, iy, ieta);
             int Idx110 =
@@ -1844,9 +1858,9 @@ void Evolve::FreezeOut_equal_tau_Surface_XY(
 
     double eta = DATA.etaAt(ieta);
     for (int ix = 0; ix < nx - fac_x; ix += fac_x) {
-        double x = ix * (DATA.delta_x) - (DATA.x_size / 2.0);
+        double x = DATA.xAt(ix);
         for (int iy = 0; iy < ny - fac_y; iy += fac_y) {
-            double y = iy * (DATA.delta_y) - (DATA.y_size / 2.0);
+            double y = DATA.yAt(iy);
 
             int fieldIdx = arena_current.getFieldIdx(ix, iy, ieta);
 
@@ -2116,9 +2130,9 @@ int Evolve::FindFreezeOutSurface_boostinvariant_Cornelius(
 
         bool hitGridBoundary = false;
         for (int ix = 0; ix < nx - fac_x && !hitGridBoundary; ix += fac_x) {
-            double x = ix * (DATA.delta_x) - (DATA.x_size / 2.0);
+            double x = DATA.xAt(ix);
             for (int iy = 0; iy < ny - fac_y; iy += fac_y) {
-                double y = iy * (DATA.delta_y) - (DATA.y_size / 2.0);
+                double y = DATA.yAt(iy);
 
                 int Idx00 = arena_current.getFieldIdx(ix, iy, 0);
                 int Idx10 = arena_current.getFieldIdx(ix + fac_x, iy, 0);

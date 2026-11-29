@@ -109,10 +109,18 @@ typedef struct init_data {
     int nt;
     std::array<int, 3> inputGridPoints {};  // explicit x, y and eta counts
 
-    double x_size;    //!< in fermi -x_size/2 < x < x_size/2
-    double y_size;    //!< in fermi, -y_size/2 < y < y_size/2
+    double x_size;    //!< span between the outermost x cell centers [fm]
+    double y_size;    //!< span between the outermost y cell centers [fm]
     double eta_size;  //!< span between the outermost eta cell centers
     // An unset origin uses the legacy symmetric bounds.
+    double x_min = std::numeric_limits<double>::quiet_NaN();
+    double y_min = std::numeric_limits<double>::quiet_NaN();
+    double xMin() const { return std::isnan(x_min) ? -x_size / 2. : x_min; }
+    double yMin() const { return std::isnan(y_min) ? -y_size / 2. : y_min; }
+    double xMax() const { return xMin() + x_size; }
+    double yMax() const { return yMin() + y_size; }
+    double xAt(int ix) const { return xMin() + ix * delta_x; }
+    double yAt(int iy) const { return yMin() + iy * delta_y; }
     double eta_min = std::numeric_limits<double>::quiet_NaN();
     double etaMin() const {
         return (std::isnan(eta_min) ? -eta_size / 2. : eta_min);

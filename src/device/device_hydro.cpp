@@ -160,7 +160,7 @@ class CpuBackend : public Backend {
     bool edgeMax(
         int bandX, int bandY, void *out, size_t outBytes, std::string &err) {
         const int rows = nx_ * neta_;
-        if (outBytes < sizeof(Real) * rows) {
+        if (outBytes < sizeof(Real) * kEdgeVals * rows) {
             err = "the edge buffer is too small";
             return (false);
         }
@@ -168,7 +168,7 @@ class CpuBackend : public Backend {
         const Real *s = slice_[cur_].data();
 #pragma omp parallel for schedule(static)
         for (int row = 0; row < rows; row++)
-            kernelEdgeMaxRow(nx_, ny_, neta_, bandX, bandY, s, o, row);
+            kernelEdgeMaxRow(nx_, ny_, bandX, bandY, s, o, row);
         return (true);
     }
 
@@ -780,33 +780,45 @@ void DeviceHydro::coarseningSums(double eThreshold, double sums[6]) {
                            .count();
 }
 
-double DeviceHydro::edgeMaxE(const Fields &curr, int bandX, int bandY) {
+template <typename Real>
+static void reduceEdgeMaxima(
+    const std::vector<Real> &out, std::array<double, 4> &maxima) {
+    for (size_t row = 0; row < out.size(); row += music_device::kEdgeVals) {
+        for (size_t side = 0; side < maxima.size(); side++) {
+            maxima[side] =
+                std::max(maxima[side], static_cast<double>(out[row + side]));
+        }
+    }
+}
+
+std::array<double, 4> DeviceHydro::edgeMaxE(
+    const Fields &curr, int bandX, int bandY) {
     requireIdle("edgeMaxE");
     if (&curr != lastCurr_) fail("edgeMaxE: not the slice of the last step");
     const auto t0 = std::chrono::steady_clock::now();
-    const size_t nRows = static_cast<size_t>(nx_) * neta_;
+    const size_t nVals =
+        static_cast<size_t>(nx_) * neta_ * music_device::kEdgeVals;
     std::string err;
-    double eMax = 0.;
+    std::array<double, 4> maxima {};
     if (float_) {
-        std::vector<float> out(nRows);
+        std::vector<float> out(nVals);
         if (!backend_->edgeMax(
                 bandX, bandY, out.data(), out.size() * sizeof(float), err))
             fail(err);
-        for (float v : out) eMax = std::max(eMax, static_cast<double>(v));
+        reduceEdgeMaxima(out, maxima);
     } else {
-        std::vector<double> out(nRows);
+        std::vector<double> out(nVals);
         if (!backend_->edgeMax(
                 bandX, bandY, out.data(), out.size() * sizeof(double), err))
             fail(err);
-        for (double v : out) eMax = std::max(eMax, v);
+        reduceEdgeMaxima(out, maxima);
     }
     nEdgeChecks_++;
     edgeSeconds_ += std::chrono::duration<double>(
                         std::chrono::steady_clock::now() - t0)
                         .count();
-    return (eMax);
+    return maxima;
 }
-
 
 template <typename Real>
 void DeviceHydro::fillParams(
@@ -1038,8 +1050,8 @@ bool DeviceHydro::computeSource(const Real *s, double tauRk) {
                 const int i = ix + nx_ * (iy + ny_ * ieta);
                 // as in Advance::AdvanceIt and FirstRKStepT
                 double eta_s_local = DATA.etaAt(ieta);
-                double x_local = -DATA.x_size / 2. + ix * DATA.delta_x;
-                double y_local = -DATA.y_size / 2. + iy * DATA.delta_y;
+                double x_local = DATA.xAt(ix);
+                double y_local = DATA.yAt(iy);
                 double qi_source[music_device::kNTJ] = {0.};
                 EnergyFlowVec j_mu = {0};
                 FlowVec u_local;
@@ -1487,8 +1499,8 @@ void DeviceHydro::packStrings(
     buf[kStrRhob] = (DATA.turn_on_rhob ? 1. : 0.);
     buf[kStrQS] = (DATA.turn_on_QS ? 1. : 0.);
     buf[kStrDtau] = DATA.delta_tau;
-    buf[kStrXSize] = DATA.x_size;
-    buf[kStrYSize] = DATA.y_size;
+    buf[kStrXMin] = DATA.xMin();
+    buf[kStrYMin] = DATA.yMin();
     buf[kStrEtaMin] = DATA.etaMin();
     buf[kStrDx] = DATA.delta_x;
     buf[kStrDy] = DATA.delta_y;

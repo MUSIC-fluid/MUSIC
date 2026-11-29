@@ -2,14 +2,15 @@
 #ifndef SRC_EVOLVE_H_
 #define SRC_EVOLVE_H_
 
+#include <array>
 #include <memory>
 #include <vector>
 
 #include "HydroinfoMUSIC.h"
 #include "advance.h"
-#include "device/device_hydro.h"
 #include "cell.h"
 #include "data.h"
+#include "device/device_hydro.h"
 #include "eos.h"
 #include "fields.h"
 #include "grid_info.h"
@@ -84,12 +85,15 @@ class Evolve {
     int FindFreezeOutSurface_boostinvariant_Cornelius(
         double tau, Fields &arena_current, Fields &arena_freezeout);
 
+    // Order of the transverse faces: x-, x+, y-, y+.
+    using TransverseSides = std::array<bool, 4>;
     void coarseGrainAndEnlargeGrid(
-        Fields &arenaCurr, double gridPadding, bool coarsen = true);
+        Fields &arenaCurr, double gridPadding, bool coarsen, int padXLow,
+        int padYLow);
     void regridTransverse(
         const std::vector<Fields *> &fieldList, double gridPadding,
-        bool coarsen);
-    bool fluidNearGridEdge(Fields &arena);
+        bool coarsen, const TransverseSides &sides = {true, true, true, true});
+    TransverseSides fluidNearGridEdge(const Fields &arena);
     //! the relative error of coarsening dx and dy by 2: the second
     //! differences at twice the spacing in the cells above freeze-out
     struct CoarseningError {

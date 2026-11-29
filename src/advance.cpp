@@ -254,8 +254,8 @@ void Advance::AdvanceIt(
                 const bool frozenCell = (skipVacuum && frozen_[fieldIdx]);
 
                 double eta_s_local = DATA.etaAt(ieta);
-                double x_local = -DATA.x_size / 2. + ix * DATA.delta_x;
-                double y_local = -DATA.y_size / 2. + iy * DATA.delta_y;
+                double x_local = DATA.xAt(ix);
+                double y_local = DATA.yAt(iy);
 
                 TJbVec qiFinal = {0.};
                 FirstRKStepT(
@@ -583,8 +583,8 @@ void Advance::computeSourceCache(const double tau_rk, const Fields &arena) {
         for (int iy = 0; iy < ny; iy++)
             for (int ix = 0; ix < nx; ix++) {
                 const double eta_s_local = DATA.etaAt(ieta);
-                const double x_local = -DATA.x_size / 2. + ix * DATA.delta_x;
-                const double y_local = -DATA.y_size / 2. + iy * DATA.delta_y;
+                const double x_local = DATA.xAt(ix);
+                const double y_local = DATA.yAt(iy);
                 sourceCache_[ix + nx * (iy + ny * ieta)] = cellSource(
                     tau_rk, x_local, y_local, eta_s_local, arena,
                     arena.getFieldIdx(ix, iy, ieta));

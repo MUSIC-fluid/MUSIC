@@ -50,13 +50,13 @@ void HydroinfoMUSIC::getHydroValues(
 
     const int itau =
         static_cast<int>((tau - hydroTau0) / hydroDtau + indexTolerance);
-    const int ix = static_cast<int>((hydroXmax + x) / hydroDx + indexTolerance);
-    const int iy = static_cast<int>((hydroYmax + y) / hydroDy + indexTolerance);
+    const int ix = static_cast<int>((x - hydroXmin) / hydroDx + indexTolerance);
+    const int iy = static_cast<int>((y - hydroYmin) / hydroDy + indexTolerance);
 
     double xfrac =
-        (x - (static_cast<double>(ix) * hydroDx - hydroXmax)) / hydroDx;
+        (x - (static_cast<double>(ix) * hydroDx + hydroXmin)) / hydroDx;
     double yfrac =
-        (y - (static_cast<double>(iy) * hydroDy - hydroYmax)) / hydroDy;
+        (y - (static_cast<double>(iy) * hydroDy + hydroYmin)) / hydroDy;
     double etafrac =
         ((eta - hydro_eta_min) / hydroDeta - static_cast<double>(ieta));
     if (boost_invariant) {
@@ -64,7 +64,7 @@ void HydroinfoMUSIC::getHydroValues(
     }
     double taufrac = (tau - hydroTau0) / hydroDtau - static_cast<double>(itau);
 
-    if (ix < 0 || ix >= ixmax || (hydroXmax + x) / hydroDx < -indexTolerance) {
+    if (ix < 0 || ix >= ixmax || (x - hydroXmin) / hydroDx < -indexTolerance) {
         music_message << "[HydroinfoMUSIC::getHydroValues]: "
                       << "WARNING - x out of range x=" << x << ", ix=" << ix
                       << ", ixmax=" << ixmax;
@@ -87,7 +87,7 @@ void HydroinfoMUSIC::getHydroValues(
         return;
     }
 
-    if (iy < 0 || iy >= iymax || (hydroYmax + y) / hydroDy < -indexTolerance) {
+    if (iy < 0 || iy >= iymax || (y - hydroYmin) / hydroDy < -indexTolerance) {
         music_message << "[HydroinfoMUSIC::getHydroValues]: "
                       << "WARNING - y out of range, y=" << y << ", iy=" << iy
                       << ", iymax=" << iymax;
@@ -355,8 +355,10 @@ void HydroinfoMUSIC::set_grid_infomatioin(const InitData &DATA) {
 
     hydroTau0 = DATA.tau0;
     hydroDtau = DATA.delta_tau * DATA.output_evolution_every_N_timesteps;
-    hydroXmax = DATA.x_size / 2.;
-    hydroYmax = DATA.y_size / 2.;
+    hydroXmin = DATA.xMin();
+    hydroXmax = DATA.xMax();
+    hydroYmin = DATA.yMin();
+    hydroYmax = DATA.yMax();
     // number of cells stored per direction by
     // Cell_info::OutputEvolutionDataXYEta_memory (0, N, 2N, ... < n)
     ixmax =

@@ -63,9 +63,9 @@ int main(int argc, char *argv[]) {
         for (int ieta = 0; ieta < neta; ieta += seta) {
             const double eta = DATA.boost_invariant ? 0. : DATA.etaAt(ieta);
             for (int iy = 0; iy < ny; iy += sy) {
-                const double y = iy * DATA.delta_y - DATA.y_size / 2.;
+                const double y = DATA.yAt(iy);
                 for (int ix = 0; ix < nx; ix += sx) {
-                    const double x = ix * DATA.delta_x - DATA.x_size / 2.;
+                    const double x = DATA.xAt(ix);
                     double T, muB, vx, vy, vz;
                     if (!(evo >> T >> muB >> vx >> vy >> vz)) {
                         std::cerr << "evolution_xyeta.dat ended early at "

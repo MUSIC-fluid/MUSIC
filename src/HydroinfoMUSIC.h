@@ -15,6 +15,8 @@ class HydroinfoMUSIC {
     double hydroTau0;      // tau_0 in the hydro data files
     double hydroTauMax;    // tau_max in the hydro data files
     double hydroDtau;      // step dtau in fm/c in the hydro data files
+    double hydroXmin;      // first stored x in fm
+    double hydroYmin;      // first stored y in fm
     double hydroXmax;      // maximum x in fm in the hydro data files
                            // [-xmax, +xmax] for both x and y
     double hydroYmax;      // maximum y in fm in the hydro data files

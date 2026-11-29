@@ -773,7 +773,7 @@ static int metalEdgeMax(
         MusicMetalDevice *m = get(dev);
         if (waitPending(m, err, errLen)) return 1;
         if (ensurePipelines(m, err, errLen)) return 1;
-        if (outBytes < sizeof(float) * (size_t)m->nx * m->neta) {
+        if (outBytes < 4 * sizeof(float) * (size_t)m->nx * m->neta) {
             setErr(err, errLen, "the edge buffer is too small", nil);
             return 1;
         }

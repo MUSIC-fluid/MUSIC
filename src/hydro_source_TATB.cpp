@@ -56,8 +56,8 @@ HydroSourceTATB::HydroSourceTATB(InitData &DATA_in) : DATA_(DATA_in) {
     music_message << "Longitudinal velocity fraction yL_frac = " << yL_frac_;
     music_message.flush("info");
 
-    gridXmin_ = -DATA_.x_size / 2.;
-    gridYmin_ = -DATA_.y_size / 2.;
+    gridXmin_ = DATA_.xMin();
+    gridYmin_ = DATA_.yMin();
     gridDX_ = DATA_.delta_x;
     gridDY_ = DATA_.delta_y;
 
@@ -217,9 +217,9 @@ void HydroSourceTATB::computeTATB(
     const double wsq = DATA_.nucleonWidth * DATA_.nucleonWidth;
     const double preFact = 1. / (2. * M_PI * wsq);
     for (int i = 0; i < DATA_.nx; i++) {
-        double x_local = -DATA_.x_size / 2. + i * DATA_.delta_x;
+        double x_local = DATA_.xMin() + i * DATA_.delta_x;
         for (int j = 0; j < DATA_.ny; j++) {
-            double y_local = -DATA_.y_size / 2. + j * DATA_.delta_y;
+            double y_local = DATA_.yMin() + j * DATA_.delta_y;
             double dis_sq =
                 ((x_local - x_0) * (x_local - x_0)
                  + (y_local - y_0) * (y_local - y_0));

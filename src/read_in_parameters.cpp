@@ -1296,7 +1296,9 @@ void writeParameterFile(
     out << "inputGridPoints " << DATA.inputGridPoints[0] << " "
         << DATA.inputGridPoints[1] << " " << DATA.inputGridPoints[2] << "\n";
     field("x_size", Util::shortestDouble(DATA.x_size));
+    field("x_min", Util::shortestDouble(DATA.xMin()));
     field("y_size", Util::shortestDouble(DATA.y_size));
+    field("y_min", Util::shortestDouble(DATA.yMin()));
     field("eta_size", Util::shortestDouble(DATA.eta_size));
     field("eta_min", Util::shortestDouble(DATA.eta_min));
     field("tau_size", Util::shortestDouble(DATA.tau_size));

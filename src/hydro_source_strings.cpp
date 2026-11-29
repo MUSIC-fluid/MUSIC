@@ -262,17 +262,22 @@ void HydroSourceStrings::read_in_QCD_strings_and_partons() {
                           : total_electric_charges);
     music_message.flush("info");
     if (DATA.dynamicGridDetermination) {
-        double xMax = 0.;
-        double yMax = 0.;
-        double etaMin = std::numeric_limits<double>::infinity();
+        const double inf = std::numeric_limits<double>::infinity();
+        double xMin = inf, xMax = -inf;
+        double yMin = inf, yMax = -inf;
+        double etaMin = inf;
         double etaMax = -etaMin;
         for (auto const &it : QCD_strings_list) {
-            xMax = std::max(xMax, std::abs(it->x_perp));
-            xMax = std::max(xMax, std::abs(it->x_pl));
-            xMax = std::max(xMax, std::abs(it->x_pr));
-            yMax = std::max(yMax, std::abs(it->y_perp));
-            yMax = std::max(yMax, std::abs(it->y_pl));
-            yMax = std::max(yMax, std::abs(it->y_pr));
+            const auto includeX = [&](double x) {
+                xMin = std::min(xMin, x);
+                xMax = std::max(xMax, x);
+            };
+            const auto includeY = [&](double y) {
+                yMin = std::min(yMin, y);
+                yMax = std::max(yMax, y);
+            };
+            for (double x : {it->x_perp, it->x_pl, it->x_pr}) includeX(x);
+            for (double y : {it->y_perp, it->y_pl, it->y_pr}) includeY(y);
             const auto includeEta = [&](double eta) {
                 const double padding = 5. * it->sigma_eta;
                 etaMin = std::min(etaMin, eta - padding);
@@ -288,25 +293,27 @@ void HydroSourceStrings::read_in_QCD_strings_and_partons() {
                 includeEta(it->eta_s_Qe_right);
 
             // Bound the tilted centerline as well as the fixed end sources.
-            const double xc = 0.5 * (it->x_pl + it->x_pr);
-            const double yc = 0.5 * (it->y_pl + it->y_pr);
             if (DATA.string_tilt_update) {
                 if (std::abs(it->mass - MASS_PARTON) < MASS_PARTON_TOLERANCE) {
-                    if (it->x_pl != it->x_pr)
-                        xMax = std::max(xMax, std::abs(xc) + 2.);
-                    if (it->y_pl != it->y_pr)
-                        yMax = std::max(yMax, std::abs(yc) + 2.);
+                    const double xc = 0.5 * (it->x_pl + it->x_pr);
+                    const double yc = 0.5 * (it->y_pl + it->y_pr);
+                    if (it->x_pl != it->x_pr) {
+                        includeX(xc - 2.);
+                        includeX(xc + 2.);
+                    }
+                    if (it->y_pl != it->y_pr) {
+                        includeY(yc - 2.);
+                        includeY(yc + 2.);
+                    }
                 }
             } else {
                 for (double frac : {0., 1.}) {
-                    xMax = std::max(
-                        xMax, std::abs(getStringTransverseCoord(
-                                  it->x_pl, it->x_pr, frac,
-                                  DATA.stringTransverseShiftFrac)));
-                    yMax = std::max(
-                        yMax, std::abs(getStringTransverseCoord(
-                                  it->y_pl, it->y_pr, frac,
-                                  DATA.stringTransverseShiftFrac)));
+                    includeX(getStringTransverseCoord(
+                        it->x_pl, it->x_pr, frac,
+                        DATA.stringTransverseShiftFrac));
+                    includeY(getStringTransverseCoord(
+                        it->y_pl, it->y_pr, frac,
+                        DATA.stringTransverseShiftFrac));
                 }
             }
         }
@@ -324,8 +331,10 @@ void HydroSourceStrings::read_in_QCD_strings_and_partons() {
         gridOffset = std::max(
             gridOffset,
             (5. + std::abs(preEqFlowFactor_)) * DATA.stringSourceSigmaX);
-        DATA.x_size = 2. * (xMax + gridOffset);
-        DATA.y_size = 2. * (yMax + gridOffset);
+        DATA.x_min = xMin - gridOffset;
+        DATA.y_min = yMin - gridOffset;
+        DATA.x_size = (xMax + gridOffset) - DATA.x_min;
+        DATA.y_size = (yMax + gridOffset) - DATA.y_min;
         const auto resolve = [](int requested, int inputCount, double size,
                                 double maxSpacing) {
             double count =
@@ -366,6 +375,10 @@ void HydroSourceStrings::read_in_QCD_strings_and_partons() {
         }
         music_message << "Grid info: x_size = " << DATA.x_size
                       << ", y_size = " << DATA.y_size
+                      << ", x_min = " << DATA.xMin()
+                      << ", x_max = " << DATA.xMax()
+                      << ", y_min = " << DATA.yMin()
+                      << ", y_max = " << DATA.yMax()
                       << ", dx = " << DATA.delta_x
                       << " fm, dy = " << DATA.delta_y
                       << " fm, eta_min = " << DATA.etaMin()
@@ -456,8 +469,8 @@ double sourceNormalization(double strength, double integral) {
 
 void HydroSourceStrings::compute_norm_for_strings(
     double event_energy, double event_pz, double minSigmaEta) {
-    SourceAxis x {-DATA.x_size / 2., DATA.delta_x, 0, DATA.nx - 1, DATA.nx - 1};
-    SourceAxis y {-DATA.y_size / 2., DATA.delta_y, 0, DATA.ny - 1, DATA.ny - 1};
+    SourceAxis x {DATA.xMin(), DATA.delta_x, 0, DATA.nx - 1, DATA.nx - 1};
+    SourceAxis y {DATA.yMin(), DATA.delta_y, 0, DATA.ny - 1, DATA.ny - 1};
     SourceAxis eta {
         DATA.etaMin(), DATA.delta_eta, 0, DATA.neta - 1, DATA.neta - 1};
     bool extended = false;

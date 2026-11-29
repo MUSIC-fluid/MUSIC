@@ -1293,9 +1293,9 @@ void Init::initial_AMPT_XY(
     const int nx = arenaFieldsCurr.nX();
     const int ny = arenaFieldsCurr.nY();
     for (int ix = 0; ix < nx; ix++) {
-        double x_local = -DATA.x_size / 2. + ix * DATA.delta_x;
+        double x_local = DATA.xAt(ix);
         for (int iy = 0; iy < ny; iy++) {
-            double y_local = -DATA.y_size / 2. + iy * DATA.delta_y;
+            double y_local = DATA.yAt(iy);
             double rhob = 0.0;
             double epsilon = 0.0;
             if (DATA.turn_on_rhob) {
@@ -1594,9 +1594,9 @@ void Init::output_initial_density_profiles(Fields &arena) {
     for (int ieta = 0; ieta < arena.nEta(); ieta++) {
         double eta_local = DATA.etaAt(ieta);
         for (int ix = 0; ix < arena.nX(); ix++) {
-            double x_local = -DATA.x_size / 2. + ix * DATA.delta_x;
+            double x_local = DATA.xAt(ix);
             for (int iy = 0; iy < arena.nY(); iy++) {
-                double y_local = -DATA.y_size / 2. + iy * DATA.delta_y;
+                double y_local = DATA.yAt(iy);
                 int fieldIdx = arena.getFieldIdx(ix, iy, ieta);
                 of << std::scientific << std::setw(18) << std::setprecision(8)
                    << x_local << "   " << y_local << "   " << eta_local << "   "
