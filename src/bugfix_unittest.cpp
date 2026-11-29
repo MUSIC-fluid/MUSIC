@@ -1167,7 +1167,7 @@ TEST_CASE("EOS_base::check_table_seams accepts only seams the blend handles") {
     s.eos.nb_length[1] = nbLen[1];
 }
 
-TEST_CASE("Evolve::coarseGrainAndEnlargeGrid conserves T^{tau mu}, J^tau") {
+TEST_CASE("Evolve: scheduled coarsening conserves T^{tau mu}, J^tau") {
     // two cells e = 1, u^x = +-1 with the same rest-frame shear; averaging
     // e and u gave a rest cell with e = 1 (T^{tau tau} 14/3 -> 2) and
     // pi^{tau tau} != 0
@@ -1619,14 +1619,26 @@ TEST_CASE("BeastMode padding and coarsening preserve the transverse origin") {
     CHECK(sides == expected);
 
     evolve.regridTransverse({&arena}, data.gridPadding, false, sides);
-    REQUIRE(arena.nX() == 16);
+    REQUIRE(arena.nX() == 15);
     REQUIRE(arena.nY() == 15);
+    CHECK(data.nx == 15);
+    CHECK(data.ny == 15);
     CHECK(data.xMin() == 0.5);
     CHECK(data.xMax() == 8.);
     CHECK(data.yMin() == -6.);
     CHECK(data.yMax() == 1.);
-    CHECK(data.xAt(8) == 4.5);
-    CHECK(arena.e_[arena.getFieldIdx(8, 7, 0)] == 4.);
+    CHECK(data.delta_x == doctest::Approx(7.5 / 14.));
+    CHECK(data.delta_y == 0.5);
+    CHECK(arena.e_[arena.getFieldIdx(0, 7, 0)] == doctest::Approx(1. / 30.));
+    // The middle new x cell overlaps old x cells 6 and 7 equally.
+    const auto baryon = [](int ix) {
+        return (0.1 + 0.01 * ix)
+               * std::sqrt(1. + std::pow(0.02 * ix, 2) + 0.07 * 0.07 + 0.01);
+    };
+    const int middle = arena.getFieldIdx(7, 7, 0);
+    CHECK(
+        arena.rhob_[middle] * arena.u_[0][middle]
+        == doctest::Approx(0.5 * (baryon(6) + baryon(7))).epsilon(1e-10));
     gridContent(arena, eos, data.delta_x, data.delta_y, after);
     for (size_t m = 0; m < before.size(); m++)
         CHECK(after[m] == doctest::Approx(before[m]).epsilon(1e-10).scale(1.));
@@ -1634,31 +1646,28 @@ TEST_CASE("BeastMode padding and coarsening preserve the transverse origin") {
     evolve.regridTransverse({&arena}, 0., true);
     CHECK(data.nx == 8);
     CHECK(data.ny == 8);
-    CHECK(data.xMin() == 0.75);
-    CHECK(data.xMax() == 7.75);
+    CHECK(data.xMin() == 0.5);
+    CHECK(data.xMax() == 8.);
     CHECK(data.yMin() == -6.);
     CHECK(data.yMax() == 1.);
 }
 
 TEST_CASE("Evolve: enlarging the grid conserves T^{tau mu}, J^tau") {
-    // padding cells were damped copies of the edge cells on top of them,
-    // which added their content (3e-4 of the energy per enlargement in a
-    // dense beastMode 3 run); the edge cell and its copies now share it
     InitData DATA = defaultParameters("Include_Rhob_Yes_1_No_0 1\n");
     DATA.boost_invariant = true;
-    DATA.nx = 3;
-    DATA.ny = 3;
+    DATA.nx = 5;
+    DATA.ny = 5;
     DATA.neta = 1;
     DATA.delta_x = 0.5;
     DATA.delta_y = 0.5;
-    DATA.x_size = 1.;
-    DATA.y_size = 1.;
+    DATA.x_size = 2.;
+    DATA.y_size = 2.;
     EOS eos(0);
     Evolve evolve(eos, DATA, nullptr);
-    Fields arena(3, 3, 1);
+    Fields arena(5, 5, 1);
     const double a = 0.01;
-    for (int iy = 0; iy < 3; iy++) {
-        for (int ix = 0; ix < 3; ix++) {
+    for (int iy = 0; iy < arena.nY(); iy++) {
+        for (int ix = 0; ix < arena.nX(); ix++) {
             const int idx = arena.getFieldIdx(ix, iy, 0);
             // a boost along x with rest-frame shear diag(0, 2a, -a, -a)
             const double rap = 0.3 * (ix - 1) + 0.1 * iy;
@@ -1675,33 +1684,33 @@ TEST_CASE("Evolve: enlarging the grid conserves T^{tau mu}, J^tau") {
             arena.Wmunu_[4][idx] = 2. * a * ch * ch;
             arena.Wmunu_[7][idx] = -a;
             arena.Wmunu_[9][idx] = -a;
-            arena.piBulk_[idx] = -0.02;
+            // Keep shear and bulk contributions to T^{tau mu} distinct
+            // when blending cells with different flow velocities.
+            arena.piBulk_[idx] = -0.005;
             arena.piBulkChem_[idx] = 0.;
         }
     }
     TJbVec before, after;
     gridContent(arena, eos, DATA.delta_x, DATA.delta_y, before);
-    evolve.regridTransverse({&arena}, 1., false);
-    REQUIRE(arena.nX() == 7);
-    REQUIRE(arena.nY() == 7);
+    evolve.regridTransverse({&arena}, 0.5, false, {false, true, true, false});
+    REQUIRE(arena.nX() == 5);
+    REQUIRE(arena.nY() == 5);
+    CHECK(DATA.xMin() == -1.);
+    CHECK(DATA.xMax() == 1.5);
+    CHECK(DATA.yMin() == -1.5);
+    CHECK(DATA.yMax() == 1.);
+    CHECK(DATA.delta_x == 0.625);
+    CHECK(DATA.delta_y == 0.625);
     gridContent(arena, eos, DATA.delta_x, DATA.delta_y, after);
     for (int m = 0; m < 5; m++) {
+        CAPTURE(m);
         CHECK(after[m] == doctest::Approx(before[m]).epsilon(1e-10).scale(1.));
-    }
-    // the interior is untouched; along a row the padding decays outwards
-    // and keeps the flow of its edge cell
-    CHECK(arena.e_[arena.getFieldIdx(3, 3, 0)] == doctest::Approx(1.3));
-    for (int ix = 4; ix < 6; ix++) {
-        const int idx = arena.getFieldIdx(ix, 3, 0);
-        const int idxOut = arena.getFieldIdx(ix + 1, 3, 0);
-        CHECK(arena.e_[idxOut] < arena.e_[idx]);
-        CHECK(arena.u_[1][idxOut] == doctest::Approx(arena.u_[1][idx]));
     }
     // pi^{mu nu} of every cell is transverse to u and traceless
     const int widx[4][4] = {
         {0, 1, 2, 3}, {1, 4, 5, 6}, {2, 5, 7, 8}, {3, 6, 8, 9}};
-    for (int idx = 0; idx < 49; idx++) {
-        const int i = arena.getFieldIdx(idx % 7, idx / 7, 0);
+    for (int idx = 0; idx < 25; idx++) {
+        const int i = arena.getFieldIdx(idx % 5, idx / 5, 0);
         const double uLow[4] = {
             -arena.u_[0][i], arena.u_[1][i], arena.u_[2][i], arena.u_[3][i]};
         for (int n = 0; n < 4; n++) {

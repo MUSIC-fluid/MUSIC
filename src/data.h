@@ -48,8 +48,8 @@ typedef struct init_data {
     //! twice the spacing is below this (energy-weighted mean over the cells
     //! above freeze-out); <= 0 keeps the fixed delta_tau < 0.05 schedule
     double beastModeCoarsenTolerance;
-    //! beastMode >= 2: delta_tau, delta_x and delta_y grow at most by this
-    //! factor (a power of 2) during the run
+    //! Limit on scheduled coarsening of delta_tau, delta_x and delta_y,
+    //! relative to the initial spacings (a power of 2).
     int beastModeMaxCoarsenFactor;
     //! vacuumSkipEnergy (GeV/fm^3, 0: off; default 1e-8 for beastMode 0,
     //! 1e-6 for beastMode 1, 1e-4 for beastMode >= 2): cells below it are

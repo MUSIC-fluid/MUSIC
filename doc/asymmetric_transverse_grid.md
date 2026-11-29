@@ -5,6 +5,10 @@ faces approached by the freeze-out surface? The baseline is revision
 `3d6b5ebce3b2438ceb233eb3a629c8c0fb1cac79`. The results below use that revision
 with the asymmetric-grid change.
 
+This report describes the original padding implementation. The follow-up
+keeps the mesh point counts fixed during growth.
+[Fixed-count transverse resizing](fixed_count_transverse_resize.md).
+
 With `dynamicGridDetermination=1`, profiles 13 and 131 use the minimum and
 maximum x and y of the string sources, including the bounded tilted centerline,
 plus the existing margins. The lower bounds describe the first cell centers in

@@ -46,6 +46,15 @@ class Evolve {
     // freeze-out finder (set by EvolveIt before each call)
     double freezeoutDTau_ = 0.;
 
+    struct RemapWeight {
+        int index;
+        double weight;
+    };
+    using RemapStencils = std::vector<std::vector<RemapWeight>>;
+    void remapTransverse(
+        Fields &arenaCurr, const RemapStencils &stencilX,
+        const RemapStencils &stencilY);
+
   public:
     Evolve(
         const EOS &eos, InitData &DATA_in,
@@ -87,9 +96,6 @@ class Evolve {
 
     // Order of the transverse faces: x-, x+, y-, y+.
     using TransverseSides = std::array<bool, 4>;
-    void coarseGrainAndEnlargeGrid(
-        Fields &arenaCurr, double gridPadding, bool coarsen, int padXLow,
-        int padYLow);
     void regridTransverse(
         const std::vector<Fields *> &fieldList, double gridPadding,
         bool coarsen, const TransverseSides &sides = {true, true, true, true});

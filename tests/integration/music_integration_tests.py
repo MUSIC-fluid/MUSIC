@@ -811,7 +811,7 @@ def test_beastmode3(r):
     # dx = 0.19 fm, dtau = 0.02 fm/c: after 192 steps dx/(2 dtau) < 5, so
     # beastMode 3 doubles dtau and coarsens the grid. The fireball fits in
     # the starting grid at tau0. Its center is offset toward x-, so the
-    # first enlargement adds cells on that face only.
+    # first enlargement extends that face by widening dx at fixed count.
     # beastModeCoarsenTolerance = 0 keeps the step-count schedule: the
     # default dynamic trigger judges this steep fireball too curved to
     # coarsen before it freezes out, and this test is about the remap
@@ -822,7 +822,7 @@ def test_beastmode3(r):
     ref = r.workdir("beastmode3_reference")
     x = _write_2d_fireball(ref, 161, 30.4, tau0, x_center=-0.38)
     log, _, t_ref = r.run(ref, _fireball_2d_params(
-        x, tau0, e_fo, face_reconstruction=1))
+        x, tau0, e_fo, face_reconstruction=1, dtaudxRatio=0.11))
     check("All cells frozen out" in log, "reference run did not freeze out")
     f_ref = surface_fluxes(read_surface(ref))
 
@@ -831,17 +831,20 @@ def test_beastmode3(r):
     log, _, t_bm = r.run(bm, _fireball_2d_params(
         x, tau0, e_fo, beastMode=3, gridPadding=2.0,
         Y_grid_size_in_fm=12.16, Grid_size_in_y=65,
-        beastModeCoarsenTolerance=0.))
+        beastModeCoarsenTolerance=0., dtaudxRatio=0.11))
     check("All cells frozen out" in log, "beastMode 3 run did not freeze out")
     enlargements = [line for line in log.splitlines()
                     if "BeastMode: enlarged the grid" in line]
     nenlarge = len(enlargements)
-    ncoarsen = log.count(", dx = ")
+    ncoarsen = sum("BeastMode: changed delta_tau" in line and ", dx = " in line
+                   for line in log.splitlines())
     print("    beastMode 3: enlarged the grid {} times, doubled dtau and "
           "coarsened {} times".format(nenlarge, ncoarsen))
     check(nenlarge > 0, "beastMode 3 never enlarged the grid")
-    check("on x-, nx = 55, ny = 65, x_min = -6.08 fm, x_max = 4.18 fm"
+    check("on x-, nx = 45, ny = 65, x_min = -6.08 fm, x_max = 4.18 fm"
           in enlargements[0], "unexpected first enlargement: " + enlargements[0])
+    check("dx = 0.233182 fm, dy = 0.19 fm" in enlargements[0],
+          "unexpected spacings: " + enlargements[0])
     check(ncoarsen > 0, "beastMode 3 never coarsened the grid")
     surface = read_surface(bm)
     f_bm = surface_fluxes(surface)
@@ -1767,7 +1770,8 @@ def test_gpu_backend_freezeout(r):
                 evo=(np.fromfile(evo, dtype=np.float32)
                      if os.path.exists(evo) else None),
                 regrid=log.count("BeastMode: enlarged the grid")
-                + log.count(", dx = "))
+                + sum("BeastMode: changed delta_tau" in line and ", dx = " in line
+                      for line in log.splitlines()))
         a = res[0]
         for backend in sorted(res):
             c = res[backend]

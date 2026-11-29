@@ -107,8 +107,7 @@ int Evolve::EvolveIt(
     const double max_allowed_e_increase_factor = 5.;
     double tau = tau0;
     int NtauBlock = 192;
-    // beastMode grows delta_tau, delta_x and delta_y at most by
-    // DATA.beastModeMaxCoarsenFactor relative to these
+    // Scheduled coarsening is capped relative to the initial spacings.
     const double dtauInitial = DATA.delta_tau;
     const double dxInitial = DATA.delta_x;
     const double dyInitial = DATA.delta_y;
@@ -152,20 +151,24 @@ int Evolve::EvolveIt(
         const auto regrid = [&](double padding, bool coarsen,
                                 const TransverseSides &sides) {
             regridTransverse(remapFields, padding, coarsen, sides);
-            for (Fields *f : resizeOnly)
-                f->resizeFields(DATA.nx, DATA.ny, f->nEta());
+            for (Fields *f : resizeOnly) {
+                if (f->nX() != DATA.nx || f->nY() != DATA.ny)
+                    f->resizeFields(DATA.nx, DATA.ny, f->nEta());
+            }
         };
-        // String norms use the initial grid and RK source bins. Finish
-        // depositing them before changing the mesh or time step.
-        const bool stringsActive =
-            (DATA.Initial_profile == 13 || DATA.Initial_profile == 131)
+        // Strings are normalized on the initial grid and RK bins.
+        // The IP-Glasma source is tabulated on that grid. Finish depositing
+        // either source before changing the mesh or time step.
+        const bool gridSourceActive =
+            (DATA.Initial_profile == 13 || DATA.Initial_profile == 131
+             || DATA.Initial_profile == 17)
             && tau <= source_tau_max + DATA.delta_tau / 2.;
         // the dynamic coarsening is checked every coarsenCheckEvery steps,
         // the fixed schedule every NtauBlock steps
         const bool dynamicCoarsen =
             (DATA.beastMode == 3 && DATA.beastModeCoarsenTolerance > 0.);
         const int coarsenCheckEvery = 24;
-        if (!stringsActive && DATA.beastMode > 1 && it > 0
+        if (!gridSourceActive && DATA.beastMode > 1 && it > 0
             && (it % NtauBlock == 0
                 || (dynamicCoarsen && it % coarsenCheckEvery == 0))) {
             const double maxFactor = DATA.beastModeMaxCoarsenFactor;
@@ -174,6 +177,8 @@ int Evolve::EvolveIt(
             const bool canCoarsen =
                 (2. * DATA.delta_x <= maxFactor * dxInitial * (1. + 1e-9)
                  && 2. * DATA.delta_y <= maxFactor * dyInitial * (1. + 1e-9));
+            const double minTransverseSpacing =
+                std::min(DATA.delta_x, DATA.delta_y);
             bool doubleDtau = false;
             bool coarsenGrid = false;
             if (dynamicCoarsen) {
@@ -210,9 +215,10 @@ int Evolve::EvolveIt(
                     canDoubleDtau
                     && (coarsenGrid
                         || (it % NtauBlock == 0
-                            && DATA.delta_x / (2. * DATA.delta_tau) > 5));
+                            && minTransverseSpacing / (2. * DATA.delta_tau)
+                                   > 5));
             } else if (it % NtauBlock == 0) {
-                if (DATA.delta_x / (2. * DATA.delta_tau) > 5) {
+                if (minTransverseSpacing / (2. * DATA.delta_tau) > 5) {
                     doubleDtau = canDoubleDtau;
                 } else if (DATA.beastMode == 3 && DATA.delta_tau < 0.05) {
                     // maximum delta_tau < 0.1 fm/c
@@ -265,7 +271,7 @@ int Evolve::EvolveIt(
         // enlarge the transverse grid whenever the fluid above the
         // freeze-out energy density approaches the grid edge
         const TransverseSides sides =
-            (!stringsActive && DATA.beastMode == 3 && DATA.gridPadding > 0.)
+            (!gridSourceActive && DATA.beastMode == 3 && DATA.gridPadding > 0.)
                 ? fluidNearGridEdge(*fpCurr)
                 : TransverseSides {};
         if (std::any_of(
@@ -284,7 +290,9 @@ int Evolve::EvolveIt(
                           << ", x_min = " << DATA.xMin()
                           << " fm, x_max = " << DATA.xMax()
                           << " fm, y_min = " << DATA.yMin()
-                          << " fm, y_max = " << DATA.yMax() << " fm";
+                          << " fm, y_max = " << DATA.yMax()
+                          << " fm, dx = " << DATA.delta_x
+                          << " fm, dy = " << DATA.delta_y << " fm";
             music_message.flush("info");
         }
         // the freeze-out and output stencils read past the grid edge
@@ -691,133 +699,81 @@ void Evolve::regridTransverse(
     const auto regridAxis = [&](int nOld, bool padLow, bool padHigh, int &n,
                                 double &dx, double &size, double &origin,
                                 int &fac, double oldMin) {
-        const bool padAxis = gridPadding > 0. && (padLow || padHigh);
-        if (!coarsen && !padAxis) return 0;
-
-        int nBase = nOld;
-        // Even grids coarsen to pair midpoints, half an old cell from
-        // the lower bound. Odd grids keep every other cell center.
         if (coarsen && nOld > 1) {
-            if (nOld % 2 == 0) oldMin += 0.5 * dx;
-            nBase = (nOld + 1) / 2;
+            n = (nOld + 1) / 2;
+            origin = oldMin + (nOld % 2 == 0 ? 0.5 * dx : 0.);
             dx *= 2.;
-            // Preserve the freeze-out spacing where the stride allows it.
+            size = dx * (n - 1);
             fac = std::max(1, fac / 2);
-        }
-        // A triggered face gets at least one cell, even when padding < dx.
-        const int pad =
-            padAxis ? std::max(1, static_cast<int>(gridPadding / dx)) : 0;
-        const int low = padLow ? pad : 0;
-        const int high = padHigh ? pad : 0;
-        n = nBase + low + high;
-        size = dx * (n - 1);
-        origin = oldMin - low * dx;
-        return low;
-    };
-    const int padXLow = regridAxis(
-        nxOld, sides[0], sides[1], DATA.nx, DATA.delta_x, DATA.x_size,
-        DATA.x_min, DATA.fac_x, DATA.xMin());
-    const int padYLow = regridAxis(
-        nyOld, sides[2], sides[3], DATA.ny, DATA.delta_y, DATA.y_size,
-        DATA.y_min, DATA.fac_y, DATA.yMin());
-    for (Fields *field : fieldList) {
-        coarseGrainAndEnlargeGrid(
-            *field, gridPadding, coarsen, padXLow, padYLow);
-    }
-}
-
-void Evolve::coarseGrainAndEnlargeGrid(
-    Fields &arenaCurr, double gridPadding, bool coarsen, int padXLow,
-    int padYLow) {
-    // This function remaps the transverse grid onto DATA.nx x DATA.ny.
-    // Coarsening doubles the spacing in directions with more than one cell.
-    //     n odd : new point j sits on old point 2j; use the 1/4-1/2-1/4
-    //             filter over old points 2j-1, 2j, 2j+1. Neighbours outside
-    //             the grid are dropped (not clamped), so every old cell
-    //             gets a total weight of 1/2 and the content is conserved
-    //     n = 1 : the direction is not coarsened
-    //     n even: new point j sits at the midpoint of old points 2j and 2j+1;
-    //             average the two
-    //   Both keep the fluid at the same physical position. The filter is
-    //   applied to the conserved densities T^{tau mu} (ideal + W + Pi) and
-    //   J^tau, so their integrals over the plane are conserved; e, n_B and
-    //   u of the coarse cell are reconstructed from them, and pi^{mu nu}
-    //   and q^mu are projected to be transverse to (and pi traceless with
-    //   respect to) the reconstructed u.
-    // Padding cells copy the nearest edge cell of the base grid with a
-    // weight damped by a Gaussian in the distance from that edge.
-    // The edge cell and its copies share its content: their weights are
-    // the damping factors divided by their sum, so the enlarged grid holds
-    // the same T^{tau mu} and J^tau (copying the full edge cell added the
-    // content of the padding, about 3e-4 of the total energy per
-    // enlargement in dense runs). The shares are remapped like the coarse
-    // cells, with u kept and pi^{mu nu}, q^mu projected onto it.
-    Fields arenaCopy(arenaCurr.nX(), arenaCurr.nY(), arenaCurr.nEta());
-    store_previous_step_for_freezeout(arenaCurr, arenaCopy);
-    arenaCurr.resizeFields(DATA.nx, DATA.ny, arenaCurr.nEta());
-
-    struct Stencil {
-        int idx[3];
-        double w[3];
-        int n;
-        double damp;
-        int base;  // the cell of the base (unpadded) grid this one copies
-        bool isPadding;
-    };
-    // build the mapping from new to old indices along one direction
-    auto buildStencils = [&](int nOld, int nNew, int offset, double dx) {
-        const double sigma = std::max(1e-6, 0.2 * std::max(gridPadding, dx));
-        const bool coarsenDir = coarsen && nOld > 1;
-        const int nBase = coarsenDir ? (nOld + 1) / 2 : nOld;
-        std::vector<Stencil> stencils(nNew);
-        for (int i = 0; i < nNew; i++) {
-            Stencil &st = stencils[i];
-            const int j = i - offset;
-            const int jClamped = std::max(0, std::min(nBase - 1, j));
-            st.isPadding = (jClamped != j);
-            st.base = jClamped;
-            st.damp = 1.0;
-            if (st.isPadding) {
-                double dis = std::abs(j - jClamped) * dx / sigma;
-                st.damp = exp(-dis * dis / 2.);
-            }
-            if (!coarsenDir) {
-                st.n = 1;
-                st.idx[0] = jClamped;
-                st.w[0] = 1.0;
-            } else if (nOld % 2 == 1) {
-                st.n = 0;
-                const double w3[3] = {0.25, 0.5, 0.25};
-                for (int k = 0; k < 3; k++) {
-                    const int iOld = 2 * jClamped - 1 + k;
-                    if (iOld < 0 || iOld >= nOld) continue;
-                    st.idx[st.n] = iOld;
-                    st.w[st.n] = w3[k];
-                    st.n++;
+            RemapStencils stencils(n);
+            for (int j = 0; j < n; j++) {
+                if (nOld % 2 == 0) {
+                    // Even grids coarsen to the midpoints of cell pairs.
+                    stencils[j] = {{2 * j, 0.5}, {2 * j + 1, 0.5}};
+                } else {
+                    // Odd grids keep every other center. Each old cell
+                    // contributes a total weight of 1/2 at the new spacing.
+                    if (j > 0) stencils[j].push_back({2 * j - 1, 0.25});
+                    stencils[j].push_back({2 * j, 0.5});
+                    if (j + 1 < n) stencils[j].push_back({2 * j + 1, 0.25});
                 }
-            } else {
-                st.n = 2;
-                st.idx[0] = 2 * jClamped;
-                st.idx[1] = 2 * jClamped + 1;
-                st.w[0] = 0.5;
-                st.w[1] = 0.5;
             }
+            return stencils;
         }
-        // a base cell and its padding copies share its content
-        std::vector<double> dampSum(nBase, 0.);
-        for (const Stencil &st : stencils) dampSum[st.base] += st.damp;
-        for (Stencil &st : stencils) {
-            // dampSum >= st.damp; both are 0 only if exp underflows
-            const double share =
-                (dampSum[st.base] > 0. ? st.damp / dampSum[st.base] : 0.);
-            for (int k = 0; k < st.n; k++) st.w[k] *= share;
+        RemapStencils stencils(nOld);
+        if (coarsen || nOld == 1 || gridPadding <= 0.
+            || (!padLow && !padHigh)) {
+            for (int i = 0; i < nOld; i++) stencils[i].push_back({i, 1.});
+            return stencils;
+        }
+
+        // Extend each flagged center bound by the requested padding, rounded
+        // down to whole old cells with a minimum of one. Resample at fixed n.
+        const double oldDx = dx;
+        const double pad =
+            std::max(1., std::floor(gridPadding / oldDx)) * oldDx;
+        const double low = padLow ? pad : 0.;
+        const double high = padHigh ? pad : 0.;
+        origin = oldMin - low;
+        size = (nOld - 1) * oldDx + low + high;
+        dx = size / (nOld - 1);
+        fac = std::max(1, static_cast<int>(std::lround(fac * oldDx / dx)));
+
+        // Edges are relative to the first old cell face. Average the old
+        // piecewise-constant densities over each new cell. The new domain
+        // covers the old one; portions outside it contribute vacuum.
+        const double firstFace = -low + 0.5 * (oldDx - dx);
+        int first = 0;
+        for (int i = 0; i < nOld; i++) {
+            const double left = firstFace + i * dx;
+            const double right = firstFace + (i + 1) * dx;
+            while (first < nOld && (first + 1) * oldDx <= left) first++;
+            for (int j = first; j < nOld && j * oldDx < right; j++) {
+                const double overlap = std::min(right, (j + 1) * oldDx)
+                                       - std::max(left, j * oldDx);
+                if (overlap > 0.) stencils[i].push_back({j, overlap / dx});
+            }
         }
         return stencils;
     };
-    const auto stencilX =
-        buildStencils(arenaCopy.nX(), arenaCurr.nX(), padXLow, DATA.delta_x);
-    const auto stencilY =
-        buildStencils(arenaCopy.nY(), arenaCurr.nY(), padYLow, DATA.delta_y);
+    const auto stencilX = regridAxis(
+        nxOld, sides[0], sides[1], DATA.nx, DATA.delta_x, DATA.x_size,
+        DATA.x_min, DATA.fac_x, DATA.xMin());
+    const auto stencilY = regridAxis(
+        nyOld, sides[2], sides[3], DATA.ny, DATA.delta_y, DATA.y_size,
+        DATA.y_min, DATA.fac_y, DATA.yMin());
+    for (Fields *field : fieldList) remapTransverse(*field, stencilX, stencilY);
+}
+
+void Evolve::remapTransverse(
+    Fields &arenaCurr, const RemapStencils &stencilX,
+    const RemapStencils &stencilY) {
+    // Filter T^{tau mu} (ideal + W + Pi) and J^tau with weights normalized
+    // by the new transverse area. Reconstruct the primitives and project the
+    // dissipative fields onto the reconstructed velocity.
+    const Fields arenaCopy(arenaCurr);
+    if (arenaCurr.nX() != DATA.nx || arenaCurr.nY() != DATA.ny)
+        arenaCurr.resizeFields(DATA.nx, DATA.ny, arenaCurr.nEta());
 
     // W^{mu nu} index for (mu, nu) in tau, x, y, eta; q^mu is W[10 + mu]
     const int widx[4][4] = {
@@ -872,13 +828,11 @@ void Evolve::coarseGrainAndEnlargeGrid(
 #pragma omp for collapse(2) schedule(dynamic, 4)
         for (int ieta = 0; ieta < nEtaRemap; ieta++) {
             for (int iy = 0; iy < nYRemap; iy++) {
-                const Stencil &sy = stencilY[iy];
+                const auto &sy = stencilY[iy];
                 for (int ix = 0; ix < arenaCurr.nX(); ix++) {
-                    const Stencil &sx = stencilX[ix];
-                    // densities are filtered with the stencil weights (their
-                    // sum is below 1 at an edge of an odd grid and for the
-                    // cells that share an edge cell with its padding); u is
-                    // averaged
+                    const auto &sx = stencilX[ix];
+                    // Densities are filtered with the stencil weights.
+                    // The velocity guess averages the contributing cells.
                     double e = 0., rhob = 0., rhoq = 0., rhos = 0., piB = 0.,
                            piBChem = 0., wSum = 0.;
                     double u[4] = {0., 0., 0., 0.};
@@ -891,11 +845,11 @@ void Evolve::coarseGrainAndEnlargeGrid(
                     double u0MaxOld = 1.;  // fastest cell under the stencil
                     // weighted |W^{tau mu} + Pi (g^{tau mu} + u^tau u^mu)|
                     double Vabs[4] = {0., 0., 0., 0.};
-                    for (int a = 0; a < sx.n; a++) {
-                        for (int b = 0; b < sy.n; b++) {
-                            const double w = sx.w[a] * sy.w[b];
-                            int idxOld = arenaCopy.getFieldIdx(
-                                sx.idx[a], sy.idx[b], ieta);
+                    for (const auto &x : sx) {
+                        for (const auto &y : sy) {
+                            const double w = x.weight * y.weight;
+                            const int idxOld =
+                                arenaCopy.getFieldIdx(x.index, y.index, ieta);
                             {
                                 const double eOld = arenaCopy.e_[idxOld];
                                 const double nOld = arenaCopy.rhob_[idxOld];
@@ -957,10 +911,8 @@ void Evolve::coarseGrainAndEnlargeGrid(
                             }
                         }
                     }
-                    const bool isPadding = sx.isPadding || sy.isPadding;
-
-                    int idxNew = arenaCurr.getFieldIdx(ix, iy, ieta);
-                    arenaCurr.e_[idxNew] = e;
+                    const int idxNew = arenaCurr.getFieldIdx(ix, iy, ieta);
+                    arenaCurr.e_[idxNew] = (wSum > 0. ? e : Util::small_eps);
                     arenaCurr.rhob_[idxNew] = rhob;
                     arenaCurr.rhoq_[idxNew] = rhoq;
                     arenaCurr.rhos_[idxNew] = rhos;
@@ -976,7 +928,9 @@ void Evolve::coarseGrainAndEnlargeGrid(
                         arenaCurr.Wmunu_[nu][idxNew] = W[nu];
                     }
                     // a plain copy (weight 1) needs no remap
-                    if (sx.n * sy.n > 1 || std::abs(wSum - 1.) > 1e-14) {
+                    if (wSum > 0.
+                        && (sx.size() * sy.size() > 1
+                            || std::abs(wSum - 1.) > 1e-14)) {
                         // conservative remap: subtract the dissipative part of
                         // the averaged T^{tau mu}, J^tau at the coarse-cell u
                         // and reconstruct e, n_B, u from the ideal remainder;
@@ -1074,10 +1028,6 @@ void Evolve::coarseGrainAndEnlargeGrid(
                         for (int nu = 0; nu < 14; nu++) {
                             arenaCurr.Wmunu_[nu][idxNew] = Wp[nu];
                         }
-                    }
-                    if (isPadding) {
-                        arenaCurr.e_[idxNew] =
-                            std::max(Util::small_eps, arenaCurr.e_[idxNew]);
                     }
                     arenaCurr.piBulk_[idxNew] = piB;
                     arenaCurr.piBulkChem_[idxNew] = piBChem;
