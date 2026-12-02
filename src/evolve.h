@@ -9,6 +9,7 @@
 #include "HydroinfoMUSIC.h"
 #include "advance.h"
 #include "cell.h"
+#include "cornelius.h"
 #include "data.h"
 #include "device/device_hydro.h"
 #include "eos.h"
@@ -45,6 +46,14 @@ class Evolve {
     // time distance between the two tau slices used by the Cornelius
     // freeze-out finder (set by EvolveIt before each call)
     double freezeoutDTau_ = 0.;
+
+    //! one Cornelius per OpenMP thread, reused by every slice and check
+    //! (constructing one allocates hundreds of small arrays; init only sets
+    //! the threshold and the spacing)
+    std::vector<std::unique_ptr<Cornelius>> corneliusPerThread_;
+    //! makes sure there is a Cornelius for each of nThreads threads; call
+    //! it outside parallel regions
+    void reserveCornelius(int nThreads);
 
     struct RemapWeight {
         int index;
@@ -91,6 +100,13 @@ class Evolve {
         double tau, int ieta, Fields &arena_prev, Fields &arena_current,
         Fields &arena_freezeout_prev, Fields &arena_freezeout, int thread_id,
         double epsFO);
+    //! the corner cells (ix + nx (iy + ny ieta)) of every cube in which
+    //! FindFreezeOutSurface_Cornelius would look for the surface between
+    //! the slices arena_freezeout and arena_current (their e decides it):
+    //! the cells whose other fields the search reads
+    void freezeoutSurfaceCells(
+        const Fields &arena_current, const Fields &arena_freezeout,
+        std::vector<int> &cells) const;
     int FindFreezeOutSurface_boostinvariant_Cornelius(
         double tau, Fields &arena_current, Fields &arena_freezeout);
 

@@ -275,12 +275,11 @@ void Line::calculate_normal() {
     normal[const_i[0]] = 0;
     normal[const_i[1]] = 0;
     // Now we check if the normal is in the correct direction
-    double *Vout = new double[DIM];
+    double Vout[DIM];
     for (int j = 0; j < DIM; j++) {
         Vout[j] = out[j] - centroid[j];
     }
     check_normal_direction(normal, Vout);
-    delete[] Vout;
     normal_calculated = 1;
 }
 
@@ -454,7 +453,7 @@ bool Polygon::add_line(Line *l, int donotcheck) {
  */
 void Polygon::calculate_centroid() {
     // We need a vector for the mean of the corners.
-    double *mean = new double[DIM];
+    double mean[DIM];
     for (int i = 0; i < DIM; i++) {
         mean[i] = 0;
     }
@@ -477,22 +476,21 @@ void Polygon::calculate_centroid() {
             centroid[i] = mean[i];
         }
         centroid_calculated = 1;
-        delete[] mean;
         return;
     }
     // If more than 3 corners, calculation of the centroid is more
     // complicated
     // Here we from triangles from the lines and the mean point
-    double *sum_up = new double[DIM];  // areas of the single triangles
-    double sum_down = 0;               // area of all the triangles
+    double sum_up[DIM];   // areas of the single triangles
+    double sum_down = 0;  // area of all the triangles
     for (int i = 0; i < DIM; i++) {
         sum_up[i] = 0;
     }
     // a and b are vectors which from the triangle
-    double *a = new double[DIM];
-    double *b = new double[DIM];
+    double a[DIM];
+    double b[DIM];
     // centroid of the triangle (this is always on a plane)
-    double *cm_i = new double[DIM];
+    double cm_i[DIM];
     for (int i = 0; i < Nlines; i++) {
         double *p1 = lines[i]->get_start();
         double *p2 = lines[i]->get_end();
@@ -523,13 +521,7 @@ void Polygon::calculate_centroid() {
     for (int i = 0; i < DIM; i++) {
         centroid[i] = (sum_down > 0 ? sum_up[i] / sum_down : mean[i]);
     }
-    // centroid is now calculated and memory is freed
     centroid_calculated = 1;
-    delete[] sum_up;
-    delete[] mean;
-    delete[] a;
-    delete[] b;
-    delete[] cm_i;
 }
 
 /**
@@ -542,18 +534,16 @@ void Polygon::calculate_normal() {
     // centroid must be calculated before normal can be determined
     if (!centroid_calculated) calculate_centroid();
     // First we find the normal for each triangle formed from
-    // one edge and centroid
-    double **normals = new double *[Nlines];  // these are the normals
-    double *Vout = new double[DIM];  // the point which is always outside
-    for (int i = 0; i < Nlines; i++) {
-        normals[i] = new double[DIM];
-        for (int j = 0; j < DIM; j++) {
-            normals[i][j] = 0;
-        }
+    // one edge and centroid. The normal of the polygon is their sum,
+    // added up in the order of the triangles as they are found.
+    double normal_i[DIM];  // the normal of one triangle
+    double Vout[DIM];      // the point which is always outside
+    for (int i = 0; i < DIM; i++) {
+        normal[i] = 0;
     }
     // Normal is defined by these two vectors
-    double *a = new double[DIM];
-    double *b = new double[DIM];
+    double a[DIM];
+    double b[DIM];
     // Loop over all triangles
     for (int i = 0; i < Nlines; i++) {
         // First we calculate the vectors which form the triangle
@@ -564,36 +554,23 @@ void Polygon::calculate_normal() {
             b[j] = p2[j] - centroid[j];
         }
         // Normal is calculated as a cross product of these vectors
-        normals[i][x1] = 0.5 * (a[x2] * b[x3] - a[x3] * b[x2]);
-        normals[i][x2] = -0.5 * (a[x1] * b[x3] - a[x3] * b[x1]);
-        normals[i][x3] = 0.5 * (a[x1] * b[x2] - a[x2] * b[x1]);
-        normals[i][const_i] = 0;
+        normal_i[x1] = 0.5 * (a[x2] * b[x3] - a[x3] * b[x2]);
+        normal_i[x2] = -0.5 * (a[x1] * b[x3] - a[x3] * b[x1]);
+        normal_i[x3] = 0.5 * (a[x1] * b[x2] - a[x2] * b[x1]);
+        normal_i[const_i] = 0;
         // Then we construct a vector which points out
         double *o = lines[i]->get_out();
         for (int j = 0; j < DIM; j++) {
             Vout[j] = o[j] - centroid[j];
         }
         // then we check that normal is point in the correct direction
-        check_normal_direction(normals[i], Vout);
-    }
-    // Finally the normal is a sum of the normals of the triangles
-    for (int i = 0; i < DIM; i++) {
-        normal[i] = 0;
-    }
-    for (int i = 0; i < Nlines; i++) {
+        check_normal_direction(normal_i, Vout);
+        // Finally the normal is a sum of the normals of the triangles
         for (int j = 0; j < DIM; j++) {
-            normal[j] += normals[i][j];
+            normal[j] += normal_i[j];
         }
     }
-    // Normal is now calculated and memory can be freed
     normal_calculated = 1;
-    delete[] a;
-    delete[] b;
-    for (int i = 0; i < Nlines; i++) {
-        delete[] normals[i];
-    }
-    delete[] normals;
-    delete[] Vout;
 }
 
 /**
@@ -807,7 +784,7 @@ void Polyhedron::tetravolume(double *a, double *b, double *c, double *n) {
  *
  */
 void Polyhedron::calculate_centroid() {
-    double *mean = new double[DIM];
+    double mean[DIM];
     for (int i = 0; i < DIM; i++) {
         mean[i] = 0;
     }
@@ -826,13 +803,13 @@ void Polyhedron::calculate_centroid() {
     for (int j = 0; j < DIM; j++) {
         mean[j] = mean[j] / double(2.0 * Ntetrahedra);
     }
-    // Some memory allocated for temporary variables
-    double *a = new double[DIM];
-    double *b = new double[DIM];
-    double *c = new double[DIM];
-    double *n = new double[DIM];
-    double *cm_i = new double[DIM];
-    double *sum_up = new double[DIM];
+    // Temporary variables
+    double a[DIM];
+    double b[DIM];
+    double c[DIM];
+    double n[DIM];
+    double cm_i[DIM];
+    double sum_up[DIM];
     double sum_down = 0;
     for (int i = 0; i < DIM; i++) {
         sum_up[i] = 0;
@@ -876,15 +853,7 @@ void Polyhedron::calculate_centroid() {
     for (int i = 0; i < DIM; i++) {
         centroid[i] = (sum_down > 0 ? sum_up[i] / sum_down : mean[i]);
     }
-    // Centroid is now calculated and we can free memory
     centroid_calculated = 1;
-    delete[] a;
-    delete[] b;
-    delete[] c;
-    delete[] n;
-    delete[] cm_i;
-    delete[] sum_up;
-    delete[] mean;
 }
 
 /**
@@ -897,16 +866,16 @@ void Polyhedron::calculate_normal() {
     // We need centroid in the following calculation and thus we
     // need to check that it is calculated
     if (!centroid_calculated) calculate_centroid();
-    // First we allocate memory for temporary variables
-    double *Vout = new double[DIM];
-    double *a = new double[DIM];
-    double *b = new double[DIM];
-    double *c = new double[DIM];
-    double **normals = new double *[Ntetrahedra];
-    for (int i = 0; i < Ntetrahedra; i++) {
-        normals[i] = new double[DIM];
+    // Temporary variables. The element normal is the sum of the normals of
+    // the tetrahedra, added up in the order the tetrahedra are found.
+    double Vout[DIM];
+    double a[DIM];
+    double b[DIM];
+    double c[DIM];
+    double normal_i[DIM];  // the normal of one tetrahedron
+    for (int i = 0; i < DIM; i++) {
+        normal[i] = 0;
     }
-    int Ntetra = 0;  // Index of tetrahedron we are dealing with
     for (int i = 0; i < Npolygons; i++) {
         int Nlines = polygons[i]->get_Nlines();
         Line **lines = polygons[i]->get_lines();
@@ -921,35 +890,19 @@ void Polyhedron::calculate_normal() {
                 c[k] = cent[k] - centroid[k];
             }
             // Normal is calculated with the same function as volume
-            tetravolume(a, b, c, normals[Ntetra]);
+            tetravolume(a, b, c, normal_i);
             // Then we determine the direction towards lower energy
             double *o = lines[j]->get_out();
             for (int k = 0; k < DIM; k++) {
                 Vout[k] = o[k] - centroid[k];
             }
-            check_normal_direction(normals[Ntetra], Vout);
-            Ntetra++;
+            check_normal_direction(normal_i, Vout);
+            for (int k = 0; k < DIM; k++) {
+                normal[k] += normal_i[k];
+            }
         }
     }
-    // Finally the element normal is a sum of the calculated normals
-    for (int i = 0; i < DIM; i++) {
-        normal[i] = 0;
-    }
-    for (int i = 0; i < Ntetrahedra; i++) {
-        for (int j = 0; j < DIM; j++) {
-            normal[j] += normals[i][j];
-        }
-    }
-    // Normal is now determined and we can free memory
     normal_calculated = 1;
-    for (int i = 0; i < Ntetrahedra; i++) {
-        delete[] normals[i];
-    }
-    delete[] a;
-    delete[] b;
-    delete[] c;
-    delete[] normals;
-    delete[] Vout;
 }
 
 /**
@@ -1450,11 +1403,13 @@ void Cube::init(double ***&c, int c_i, double c_v, double *&dex) {
  *
  */
 void Cube::split_to_squares() {
-    double **sq = new double *[STEPS];
-    int *c_i = new int[STEPS];
-    double *c_v = new double[STEPS];
+    // Square::init copies the values, so the square can live on the stack
+    double sq_values[STEPS][STEPS];
+    double *sq[STEPS];
+    int c_i[STEPS];
+    double c_v[STEPS];
     for (int i = 0; i < STEPS; i++) {
-        sq[i] = new double[STEPS];
+        sq[i] = sq_values[i];
     }
     int Nsquares = 0;
     for (int i = 0; i < DIM; i++) {
@@ -1482,12 +1437,6 @@ void Cube::split_to_squares() {
             }
         }
     }
-    for (int i = 0; i < STEPS; i++) {
-        delete[] sq[i];
-    }
-    delete[] sq;
-    delete[] c_i;
-    delete[] c_v;
 }
 
 /**
@@ -1527,7 +1476,7 @@ void Cube::construct_polygons(double value0) {
     if (ambiguous > 0) {
         // Surface is ambiguous, so let's connect the lines to polygons and see
         // how many polygons we have
-        int *not_used = new int[Nlines];
+        int not_used[NSQUARES * 2];  // Nlines <= NSQUARES * 2 (see lines)
         for (int i = 0; i < Nlines; i++) {
             not_used[i] = 1;
         }
@@ -1557,7 +1506,6 @@ void Cube::construct_polygons(double value0) {
             // When we have reached this point one complete polygon is formed
             Npolygons++;
         } while (used < Nlines);
-        delete[] not_used;
     } else {
         // Surface is not ambiguous, so we have only one polygons and all lines
         // can be added to it without ordering them
@@ -1737,11 +1685,15 @@ void Hypercube::init(double ****c, double *dex) {
  *
  */
 void Hypercube::split_to_cubes() {
-    double ***cu = new double **[STEPS];
+    // Cube::init copies the values, so the cube can live on the stack
+    double cu_values[STEPS][STEPS][STEPS];
+    double *cu_rows[STEPS][STEPS];
+    double **cu_planes[STEPS];
+    double ***cu = cu_planes;
     for (int i = 0; i < STEPS; i++) {
-        cu[i] = new double *[STEPS];
+        cu_planes[i] = cu_rows[i];
         for (int j = 0; j < STEPS; j++) {
-            cu[i][j] = new double[STEPS];
+            cu_rows[i][j] = cu_values[i][j];
         }
     }
     int Ncubes = 0;
@@ -1770,13 +1722,6 @@ void Hypercube::split_to_cubes() {
             Ncubes++;
         }
     }
-    for (int i = 0; i < STEPS; i++) {
-        for (int j = 0; j < STEPS; j++) {
-            delete[] cu[i][j];
-        }
-        delete[] cu[i];
-    }
-    delete[] cu;
 }
 
 /**
@@ -1806,7 +1751,7 @@ void Hypercube::construct_polyhedrons(double value0) {
     if (ambiguous > 0) {
         // Here surface might be ambiguous and we need to connect the polygons
         // and see how many polyhedrons we have
-        int *not_used = new int[Npolygons];
+        int not_used[NCUBES * 10];  // Npolygons <= NCUBES * 10 (polygons)
         for (int i = 0; i < Npolygons; i++) {
             not_used[i] = 1;
         }
@@ -1832,7 +1777,6 @@ void Hypercube::construct_polyhedrons(double value0) {
             // When we have reached this point one complete polyhedron is formed
             Npolyhedrons++;
         } while (used < Npolygons);
-        delete[] not_used;
         /*if ( ambiguous == 0 && Npolyhedrons != 1 ) {
           cout << "error" << endl;
         }*/
@@ -2050,8 +1994,8 @@ void Cornelius::find_surface_2d(double **cube) {
         cout << "Cornelius not initialized for 2D case" << endl;
         exit(1);
     }
-    int *c_i = new int[cube_dim];
-    double *c_v = new double[cube_dim];
+    int c_i[2];
+    double c_v[2];
     c_i[0] = 0;
     c_i[1] = 1;
     c_v[0] = 0;
@@ -2066,8 +2010,6 @@ void Cornelius::find_surface_2d(double **cube) {
             centroids[i][j] = l[i].get_centroid()[j];
         }
     }
-    delete[] c_i;
-    delete[] c_v;
 }
 
 /**

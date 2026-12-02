@@ -56,6 +56,10 @@ enum {
     id<MTLBuffer> consOut;   // the conservation rows
     id<MTLBuffer> coarsenOut;  // the coarsening rows
     id<MTLBuffer> edgeOut;     // the grid-edge rows
+    // keepSlice: the kept slice (allocated on first use), and the blit
+    // that fills it, which its reads wait for
+    id<MTLBuffer> kept;
+    id<MTLCommandBuffer> keepPending;
     id<MTLCommandBuffer> pending;  // the first stage, in flight
     // conservationBegin: the conservation kernel queued behind the step,
     // and the size of its rows
@@ -261,6 +265,8 @@ static int metalResize(
         }
         m->aCur = nil;
         m->aOld = nil;
+        m->kept = nil;
+        m->keepPending = nil;
         m->nx = nx;
         m->ny = ny;
         m->neta = neta;
@@ -299,6 +305,7 @@ static int metalSetEos(
 
 static void *metalState(void *dev, int which) {
     MusicMetalDevice *m = get(dev);
+    if (which == 3) return (m->kept != nil ? [m->kept contents] : NULL);
     const int k = (which == 0 ? m->cur : (which == 1 ? m->next : m->pred));
     return [m->slice[k] contents];
 }
@@ -813,13 +820,63 @@ static int metalEdgeMax(
     }
 }
 
+//! waits for the blit of keepSlice (if any)
+static int waitKeep(MusicMetalDevice *m, char *err, int errLen) {
+    if (m->keepPending != nil) {
+        id<MTLCommandBuffer> cb = m->keepPending;
+        m->keepPending = nil;
+        [cb waitUntilCompleted];
+        if (cb.error != nil) {
+            setErr(err, errLen, "keepSlice: the copy failed", cb.error);
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static int metalFetch(
     void *dev, int which, int firstComp, int nComp, char *err, int errLen) {
-    (void)which;
     (void)firstComp;
     (void)nComp;
-    // shared memory: only wait for the stage in flight
+    // shared memory: only wait for the work that writes the slice (the
+    // kept slice: its copy, not the stages)
+    if (which == 3) return waitKeep(get(dev), err, errLen);
     return waitPending(get(dev), err, errLen);
+}
+
+//! a blit of the slice of tau_n into the kept slice, queued behind the
+//! stages in flight (which only read it; the next step's second stage,
+//! which overwrites it, is committed after the blit)
+static int metalKeepSlice(void *dev, int which, char *err, int errLen) {
+    @autoreleasepool {
+        MusicMetalDevice *m = get(dev);
+        if (which != 1) {
+            setErr(err, errLen, "keepSlice: only the slice of tau_n", nil);
+            return 1;
+        }
+        const NSUInteger bytes = [m->slice[m->next] length];
+        if (m->kept == nil || [m->kept length] != bytes) {
+            // the last blit may still write the old buffer
+            if (waitKeep(m, err, errLen)) return 1;
+            m->kept = [m->dev newBufferWithLength:bytes
+                                          options:MTLResourceStorageModeShared];
+            if (m->kept == nil) {
+                setErr(err, errLen, "out of device memory", nil);
+                return 1;
+            }
+        }
+        id<MTLCommandBuffer> cb = [m->queue commandBuffer];
+        id<MTLBlitCommandEncoder> blit = [cb blitCommandEncoder];
+        [blit copyFromBuffer:m->slice[m->next]
+                sourceOffset:0
+                    toBuffer:m->kept
+           destinationOffset:0
+                        size:bytes];
+        [blit endEncoding];
+        [cb commit];
+        m->keepPending = cb;
+        return 0;
+    }
 }
 
 static int metalFetchUnwritten(
@@ -842,7 +899,7 @@ static const MusicDeviceApi kMetalApi = {
     metalSpecialize, metalFinish, metalFetchUnwritten,
     metalConservationBegin, metalConservationEnd,
     NULL,  // fetchCells: state() is the slice itself (unified memory)
-    metalCoarsening, metalEdgeMax,
+    metalCoarsening, metalEdgeMax, metalKeepSlice,
 };
 
 const MusicDeviceApi *music_metal_api(void) { return &kMetalApi; }

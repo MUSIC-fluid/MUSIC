@@ -69,7 +69,8 @@ class Backend {
         const void *desc, size_t descBytes, const void *table,
         size_t tableBytes, std::string &err) = 0;
     //! which = 0: the current slice; 1: the previous one (tau_{n-1}, read
-    //! by the viscous update); 2: the predictor
+    //! by the viscous update); 2: the predictor; 3: the kept slice
+    //! (keepSlice)
     virtual void *state(int which) = 0;
     virtual bool upload(std::string &err) = 0;
     //! one RK stage (rk = 0, 1) of the Heun step: see device_api.h
@@ -122,6 +123,13 @@ class Backend {
     virtual bool specialize(const std::string &, std::string &) {
         return (true);
     }
+    //! copies slice which (1: tau_n) into the kept slice (which = 3), see
+    //! MusicDeviceApi::keepSlice. False with an empty err: not supported
+    virtual bool keepSlice(int, std::string &err) {
+        err.clear();
+        return (false);
+    }
+    virtual bool canKeepSlice() const { return (false); }
     //! fetch() of the slice of tau_n (which = 1) while the step that
     //! stage() started may still run: see MusicDeviceApi::fetchUnwritten
     virtual bool fetchUnwritten(
@@ -226,6 +234,30 @@ class DeviceHydro {
     //! The maximum e in each transverse edge band (x-, x+, y-, y+).
     std::array<double, 4> edgeMaxE(const Fields &curr, int bandX, int bandY);
 
+    // The freeze-out search reads the slice it checks (the slice of tau_n
+    // while the step that beginStep started runs) and the slice of the
+    // previous check, but only e everywhere and every field at the corners
+    // of the cubes the surface crosses (Evolve::FindFreezeOutSurface_
+    // Cornelius). The device keeps a copy of the checked slice for the next
+    // check, so neither slice is copied to the host in full.
+    //! the backend can keep a slice (keepSlice)
+    bool canKeepSlice() const {
+        return (backend_ != nullptr && backend_->canKeepSlice());
+    }
+    //! fills e of dst (a Fields of the grid's size) from the slice of tau_n,
+    //! during the step
+    void energyDuringStep(Fields &dst);
+    //! fills every field of the listed cells (ix + nx (iy + ny ieta)) of dst
+    //! from the slice of tau_n, during the step
+    void gatherDuringStep(Fields &dst, const std::vector<int> &cells);
+    //! keeps a copy of the slice of tau_n on the device, during the step
+    void keepDuringStep();
+    //! the kept slice is there (until the grid changes)
+    bool keptValid() const { return (keptValid_); }
+    //! fills every field of the listed cells of dst from the kept slice;
+    //! all cells if cells is null
+    void gatherKept(Fields &dst, const std::vector<int> *cells);
+
   private:
     const InitData &DATA;
     const EOS &eos_;
@@ -251,6 +283,16 @@ class DeviceHydro {
     const Fields *lastCurr_ = nullptr;
     const Fields *lastPrev_ = nullptr;
     int nx_ = 0, ny_ = 0, neta_ = 0;
+    bool keptValid_ = false;
+    int nFreezeoutGathers_ = 0;
+    //! every field of the listed cells of slice which (1 during the step,
+    //! or 3) into dst
+    void gatherSlice(Fields &dst, int which, const std::vector<int> &cells);
+    template <typename Real>
+    void copyEnergy(Fields &dst, const Real *s) const;
+    template <typename Real>
+    void storeListed(
+        Fields &arena, const Real *s, const std::vector<int> &cells) const;
     int nSteps_ = 0;
     double stepSeconds_ = 0., downloadSeconds_ = 0., sourceSeconds_ = 0.;
     double diagSeconds_ = 0.;

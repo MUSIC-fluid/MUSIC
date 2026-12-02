@@ -20,9 +20,34 @@
 
 #ifndef _OPENMP
 #define omp_get_thread_num() 0
+#define omp_get_max_threads() 1
 #endif
 
 using Util::hbarc;
+
+namespace {
+//! the Cornelius search's test whether the surface e = epsFO crosses the
+//! cube with the corners Idx000 ... Idx011 (x, y, eta offsets) between
+//! the slices arena_freezeout and arena_current: unless every corner of
+//! arena_current and the opposite corner of arena_freezeout are on the
+//! same side (from Bjoern)
+inline bool freezeoutCubeCrosses(
+    const Fields &arena_current, const Fields &arena_freezeout, int Idx000,
+    int Idx100, int Idx110, int Idx010, int Idx001, int Idx101, int Idx111,
+    int Idx011, double epsFO) {
+    const auto sameSide = [&](int iCurr, int iFreeze) {
+        return (
+            (arena_current.e_[iCurr] - epsFO)
+                * (arena_freezeout.e_[iFreeze] - epsFO)
+            > 0.);
+    };
+    return (
+        !(sameSide(Idx111, Idx000) && sameSide(Idx100, Idx011)
+          && sameSide(Idx010, Idx101) && sameSide(Idx001, Idx110)
+          && sameSide(Idx110, Idx001) && sameSide(Idx101, Idx010)
+          && sameSide(Idx011, Idx100) && sameSide(Idx000, Idx111)));
+}
+}  // namespace
 
 Evolve::Evolve(
     const EOS &eosIn, InitData &DATA_in,
@@ -135,21 +160,47 @@ int Evolve::EvolveIt(
     // not even synced on the freeze-out steps)
     const bool storeFreezeoutPrev =
         (DATA.output_vorticity && !DATA.boost_invariant);
+    // the freeze-out checks of a device run (3+1D, without the vorticity,
+    // which reads more than the corners of the cubes): the host receives
+    // e of the checked slice and every field only at the corners of the
+    // cubes the surface crosses, for it and for the previous checked slice,
+    // which the device keeps. The checked slices take turns in foCurr (the
+    // last one) and foNext (the one being checked): nothing is copied
+    // between them. foCurrComplete: the host holds all of *foCurr (after a
+    // full sync or a regrid), else only e and the cells of its own check
+    const bool gatherFreezeout =
+        (onDevice && freezeout_flag && !DATA.boost_invariant
+         && !storeFreezeoutPrev && deviceHydro_->canKeepSlice());
+    Fields freezeoutFieldNext(
+        gatherFreezeout ? arenaFieldsCurr.nX() : 1,
+        gatherFreezeout ? arenaFieldsCurr.nY() : 1,
+        gatherFreezeout ? arenaFieldsCurr.nEta() : 1);
+    Fields *foCurr = &freezeoutFieldCurr;
+    Fields *foNext = &freezeoutFieldNext;
+    bool foCurrComplete = true;
+    std::vector<int> freezeoutCells;
     while (tau < tauMax) {
         const std::vector<Fields *> allFields = {
-            fpPrev, fpCurr, fpNext, &freezeoutFieldPrev, &freezeoutFieldCurr};
+            fpPrev, fpCurr, fpNext, &freezeoutFieldPrev, foCurr};
         // the fields a regrid remaps; the others are only resized. fpNext:
         // the next step writes all of it before reading it (resizeFields
         // leaves a fluid at rest with W = Pi = 0, which the ideal update
         // keeps), and the device uploads only fpCurr and fpPrev.
         // freezeoutFieldPrev: never read unless it is stored
-        std::vector<Fields *> remapFields = {
-            fpPrev, fpCurr, &freezeoutFieldCurr};
+        // foNext: the next check fills what it reads
+        std::vector<Fields *> remapFields = {fpPrev, fpCurr, foCurr};
         std::vector<Fields *> resizeOnly = {fpNext};
         (storeFreezeoutPrev ? remapFields : resizeOnly)
             .push_back(&freezeoutFieldPrev);
+        if (gatherFreezeout) resizeOnly.push_back(foNext);
         const auto regrid = [&](double padding, bool coarsen,
                                 const TransverseSides &sides) {
+            // the remap reads every field of the last checked slice: the
+            // device has kept it
+            if (freezeStarted && !foCurrComplete) {
+                deviceHydro_->gatherKept(*foCurr, nullptr);
+                foCurrComplete = true;
+            }
             regridTransverse(remapFields, padding, coarsen, sides);
             for (Fields *f : resizeOnly) {
                 if (f->nX() != DATA.nx || f->nY() != DATA.ny)
@@ -251,7 +302,7 @@ int Evolve::EvolveIt(
                     extrapolatePrevForNewDtau(*fpCurr, *fpPrev, 2.);
                     if (freezeStarted && storeFreezeoutPrev) {
                         extrapolatePrevForNewDtau(
-                            freezeoutFieldCurr, freezeoutFieldPrev, 2.);
+                            *foCurr, freezeoutFieldPrev, 2.);
                     }
                 }
                 music_message
@@ -368,7 +419,7 @@ int Evolve::EvolveIt(
                 // stored previous slice is never read
                 if (DATA.output_vorticity && !DATA.boost_invariant) {
                     syncAll();
-                } else {
+                } else if (!gatherFreezeout) {
                     syncCurrDuringStep = true;
                 }
             }
@@ -379,7 +430,12 @@ int Evolve::EvolveIt(
             tauLastFreeze = tau;
             if (storeFreezeoutPrev)
                 store_previous_step_for_freezeout(*fpPrev, freezeoutFieldPrev);
-            store_previous_step_for_freezeout(*fpCurr, freezeoutFieldCurr);
+            store_previous_step_for_freezeout(*fpCurr, *foCurr);
+            foCurrComplete = true;
+            // the fields the device does not hold (W and Pi of an ideal
+            // run) stay those of fpCurr in both checked slices
+            if (gatherFreezeout)
+                store_previous_step_for_freezeout(*fpCurr, *foNext);
         }
         const int itSinceFreezeStart = freezeStarted ? it - itFreezeStart : -1;
 
@@ -607,18 +663,43 @@ int Evolve::EvolveIt(
                 && tau - tauLastFreeze > (facTau - 0.5) * dt) {
                 freezeoutDTau_ = tau - tauLastFreeze;
                 tauLastFreeze = tau;
-                if (!DATA.boost_invariant) {
+                if (gatherFreezeout) {
+                    // the checked slice: all of fpCurr if the host holds
+                    // it, else e and the cells the search reads, while the
+                    // step runs
+                    const bool nextComplete = deviceHydro_->hostCurrent();
+                    if (nextComplete) {
+                        store_previous_step_for_freezeout(*fpCurr, *foNext);
+                    } else {
+                        deviceHydro_->energyDuringStep(*foNext);
+                    }
+                    if (!nextComplete || !foCurrComplete) {
+                        freezeoutSurfaceCells(*foNext, *foCurr, freezeoutCells);
+                        if (!nextComplete)
+                            deviceHydro_->gatherDuringStep(
+                                *foNext, freezeoutCells);
+                        if (!foCurrComplete)
+                            deviceHydro_->gatherKept(*foCurr, &freezeoutCells);
+                    }
                     frozen = FindFreezeOutSurface_Cornelius(
-                        tau, *fpPrev, *fpCurr, freezeoutFieldPrev,
-                        freezeoutFieldCurr);
+                        tau, *fpPrev, *foNext, freezeoutFieldPrev, *foCurr);
+                    // the next check reads this slice from the device
+                    if (!nextComplete) deviceHydro_->keepDuringStep();
+                    std::swap(foCurr, foNext);
+                    foCurrComplete = nextComplete;
                 } else {
-                    frozen = FindFreezeOutSurface_boostinvariant_Cornelius(
-                        tau, *fpCurr, freezeoutFieldCurr);
+                    if (!DATA.boost_invariant) {
+                        frozen = FindFreezeOutSurface_Cornelius(
+                            tau, *fpPrev, *fpCurr, freezeoutFieldPrev, *foCurr);
+                    } else {
+                        frozen = FindFreezeOutSurface_boostinvariant_Cornelius(
+                            tau, *fpCurr, *foCurr);
+                    }
+                    if (storeFreezeoutPrev)
+                        store_previous_step_for_freezeout(
+                            *fpPrev, freezeoutFieldPrev);
+                    store_previous_step_for_freezeout(*fpCurr, *foCurr);
                 }
-                if (storeFreezeoutPrev)
-                    store_previous_step_for_freezeout(
-                        *fpPrev, freezeoutFieldPrev);
-                store_previous_step_for_freezeout(*fpCurr, freezeoutFieldCurr);
             }
             if (DATA.reRunHydro) {
                 syncAll();
@@ -1209,6 +1290,12 @@ void Evolve::AdvanceRK(
     } /* loop over rk_flag */
 }
 
+void Evolve::reserveCornelius(int nThreads) {
+    while (static_cast<int>(corneliusPerThread_.size()) < nThreads) {
+        corneliusPerThread_.emplace_back(new Cornelius());
+    }
+}
+
 // Cornelius freeze out  (C. Shen, 11/2014)
 int Evolve::FindFreezeOutSurface_Cornelius(
     double tau, Fields &arena_prev, Fields &arena_current,
@@ -1217,6 +1304,7 @@ int Evolve::FindFreezeOutSurface_Cornelius(
     const int fac_eta = 1;
     int intersections = 0;
     bool unresolvedHotCells = false;
+    reserveCornelius(omp_get_max_threads());
     for (unsigned int i_freezesurf = 0; i_freezesurf < epsFO_list.size();
          i_freezesurf++) {
         const double epsFO = epsFO_list[i_freezesurf] / hbarc;  // 1/fm^4
@@ -1272,6 +1360,69 @@ int Evolve::FindFreezeOutSurface_Cornelius(
     // 1 signals that the whole fireball is frozen out
     if (unresolvedHotCells) intersections++;
     return (intersections + 1);
+}
+
+void Evolve::freezeoutSurfaceCells(
+    const Fields &arena_current, const Fields &arena_freezeout,
+    std::vector<int> &cells) const {
+    // the loops of FindFreezeOutSurface_Cornelius(_XY)
+    const int nx = arena_current.nX();
+    const int ny = arena_current.nY();
+    const int neta = arena_current.nEta();
+    const int fac_x = DATA.fac_x;
+    const int fac_y = DATA.fac_y;
+    const int fac_eta = 1;
+    std::vector<char> used(static_cast<size_t>(nx) * ny * neta, 0);
+    for (unsigned int i_freezesurf = 0; i_freezesurf < epsFO_list.size();
+         i_freezesurf++) {
+        const double epsFO = epsFO_list[i_freezesurf] / hbarc;
+        // a cell belongs to cubes of one or two eta slices: those of
+        // the same parity never share one
+        for (int parity = 0; parity < 2; parity++) {
+#pragma omp parallel for schedule(dynamic, 1)
+            for (int ieta = parity; ieta < (neta - fac_eta); ieta += 2) {
+                for (int ix = 0; ix < nx - fac_x; ix += fac_x) {
+                    for (int iy = 0; iy < ny - fac_y; iy += fac_y) {
+                        const int Idx000 =
+                            arena_current.getFieldIdx(ix, iy, ieta);
+                        const int Idx100 =
+                            arena_current.getFieldIdx(ix + fac_x, iy, ieta);
+                        const int Idx110 = arena_current.getFieldIdx(
+                            ix + fac_x, iy + fac_y, ieta);
+                        const int Idx010 =
+                            arena_current.getFieldIdx(ix, iy + fac_y, ieta);
+                        const int Idx001 =
+                            arena_current.getFieldIdx(ix, iy, ieta + fac_eta);
+                        const int Idx101 = arena_current.getFieldIdx(
+                            ix + fac_x, iy, ieta + fac_eta);
+                        const int Idx111 = arena_current.getFieldIdx(
+                            ix + fac_x, iy + fac_y, ieta + fac_eta);
+                        const int Idx011 = arena_current.getFieldIdx(
+                            ix, iy + fac_y, ieta + fac_eta);
+                        if (!freezeoutCubeCrosses(
+                                arena_current, arena_freezeout, Idx000, Idx100,
+                                Idx110, Idx010, Idx001, Idx101, Idx111, Idx011,
+                                epsFO))
+                            continue;
+                        for (int ii = 0; ii < 2; ii++)
+                            for (int jj = 0; jj < 2; jj++)
+                                for (int kk = 0; kk < 2; kk++)
+                                    used
+                                        [ix + ii * fac_x
+                                         + nx
+                                               * (iy + jj * fac_y
+                                                  + ny
+                                                        * (ieta
+                                                           + kk * fac_eta))] =
+                                            1;
+                    }
+                }
+            }
+        }
+    }
+    cells.clear();
+    for (size_t i = 0; i < used.size(); i++)
+        if (used[i]) cells.push_back(static_cast<int>(i));
 }
 
 bool Evolve::hotCellsRemain(const Fields &arena, const double epsFO) const {
@@ -1365,9 +1516,9 @@ int Evolve::FindFreezeOutSurface_Cornelius_XY(
 
     U_derivative u_derivative_helper(DATA, eos);
 
-    // initialize Cornelius
+    // initialize this thread's Cornelius
     double lattice_spacing[4] = {DTAU, DX, DY, DETA};
-    std::shared_ptr<Cornelius> cornelius_ptr(new Cornelius());
+    Cornelius *cornelius_ptr = corneliusPerThread_[thread_id].get();
     cornelius_ptr->init(dim, epsFO, lattice_spacing);
 
     // initialize the hyper-cube for Cornelius
@@ -1416,36 +1567,10 @@ int Evolve::FindFreezeOutSurface_Cornelius_XY(
                 arena_current.getFieldIdx(ix, iy + fac_y, ieta + fac_eta);
 
             // judge intersection (from Bjoern)
-            int intersect = 1;
-            if ((arena_current.e_[Idx111] - epsFO)
-                    * (arena_freezeout.e_[Idx000] - epsFO)
-                > 0.)
-                if ((arena_current.e_[Idx100] - epsFO)
-                        * (arena_freezeout.e_[Idx011] - epsFO)
-                    > 0.)
-                    if ((arena_current.e_[Idx010] - epsFO)
-                            * (arena_freezeout.e_[Idx101] - epsFO)
-                        > 0.)
-                        if ((arena_current.e_[Idx001] - epsFO)
-                                * (arena_freezeout.e_[Idx110] - epsFO)
-                            > 0.)
-                            if ((arena_current.e_[Idx110] - epsFO)
-                                    * (arena_freezeout.e_[Idx001] - epsFO)
-                                > 0.)
-                                if ((arena_current.e_[Idx101] - epsFO)
-                                        * (arena_freezeout.e_[Idx010] - epsFO)
-                                    > 0.)
-                                    if ((arena_current.e_[Idx011] - epsFO)
-                                            * (arena_freezeout.e_[Idx100]
-                                               - epsFO)
-                                        > 0.)
-                                        if ((arena_current.e_[Idx000] - epsFO)
-                                                * (arena_freezeout.e_[Idx111]
-                                                   - epsFO)
-                                            > 0.)
-                                            intersect = 0;
-
-            if (intersect == 0) continue;
+            if (!freezeoutCubeCrosses(
+                    arena_current, arena_freezeout, Idx000, Idx100, Idx110,
+                    Idx010, Idx001, Idx101, Idx111, Idx011, epsFO))
+                continue;
 
             if (ix == 0 || ix >= nx - 2 * fac_x || iy == 0
                 || iy >= ny - 2 * fac_y) {
@@ -2060,9 +2185,10 @@ int Evolve::FindFreezeOutSurface_boostinvariant_Cornelius(
         double lattice_spacing[3] = {DTAU, DX, DY};
         double x_fraction[2][3];
 
-        // initialize Cornelius
+        // initialize Cornelius (this search is serial)
         const int dim = 3;
-        std::shared_ptr<Cornelius> cornelius_ptr(new Cornelius());
+        reserveCornelius(1);
+        Cornelius *cornelius_ptr = corneliusPerThread_[0].get();
         cornelius_ptr->init(dim, epsFO, lattice_spacing);
 
         // initialize the hyper-cube for Cornelius

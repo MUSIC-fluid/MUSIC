@@ -133,6 +133,14 @@ typedef struct MusicDeviceApi {
     int (*edgeMax)(
         void *dev, int bandX, int bandY, void *out, size_t outBytes,
         char *err, int errLen);
+    // optional (NULL: not supported): copies every component of slice
+    // which (1 only: the slice of tau_n, during a step or after it) into
+    // the kept slice, which = 3 of state(), fetch() and fetchCells(). The
+    // copy is queued behind the stages in flight, which do not write that
+    // slice; reads of slice 3 wait for the copy, not for the stages. The
+    // kept slice lives until the next resize (the freeze-out search keeps
+    // its previous checked step there)
+    int (*keepSlice)(void *dev, int which, char *err, int errLen);
 } MusicDeviceApi;
 
 //! the backends compiled into this build (NULL if not)

@@ -389,9 +389,22 @@ void Cell_info::OutputEvolutionDataXYEta_memory(
     const int n_skip_x = DATA.output_evolution_every_N_x;
     const int n_skip_y = DATA.output_evolution_every_N_y;
     const int n_skip_eta = DATA.output_evolution_every_N_eta;
-    for (int ix = 0; ix < arena.nX(); ix += n_skip_x) {
-        for (int iy = 0; iy < arena.nY(); iy += n_skip_y) {
-            for (int ieta = 0; ieta < arena.nEta(); ieta += n_skip_eta) {
+    // the stored cells per direction (0, N, 2N, ... < n)
+    const int nxOut = (arena.nX() + n_skip_x - 1) / n_skip_x;
+    const int nyOut = (arena.nY() + n_skip_y - 1) / n_skip_y;
+    const int nEtaOut = (arena.nEta() + n_skip_eta - 1) / n_skip_eta;
+    // the frame is filled in parallel, each cell in its own slot, in the
+    // order of the serial loop (x outer, y, eta inner)
+    fluidCell_ideal *frame =
+        hydro_info_ptr.begin_frame(tau, nxOut * nyOut * nEtaOut);
+    if (frame == nullptr) return;
+#pragma omp parallel for collapse(3) schedule(static)
+    for (int ixOut = 0; ixOut < nxOut; ixOut++) {
+        for (int iyOut = 0; iyOut < nyOut; iyOut++) {
+            for (int iEtaOut = 0; iEtaOut < nEtaOut; iEtaOut++) {
+                const int ix = ixOut * n_skip_x;
+                const int iy = iyOut * n_skip_y;
+                const int ieta = iEtaOut * n_skip_eta;
                 int fieldIdx = arena.getFieldIdx(ix, iy, ieta);
                 double eta = 0.0;
                 if (!DATA.boost_invariant) {
@@ -413,8 +426,9 @@ void Cell_info::OutputEvolutionDataXYEta_memory(
                 double uy = arena.u_[2][fieldIdx];
                 double ueta = arena.u_[3][fieldIdx];
 
-                hydro_info_ptr.dump_ideal_info_to_memory(
-                    tau, eta, e_local, p_local, s_local, T_local, ux, uy, ueta);
+                HydroinfoMUSIC::set_ideal_cell(
+                    frame[(ixOut * nyOut + iyOut) * nEtaOut + iEtaOut], eta,
+                    e_local, p_local, s_local, T_local, ux, uy, ueta);
             }
         }
     }

@@ -42,7 +42,11 @@ extern "C" unsigned __cudaPushCallConfiguration(
     dim3, dim3, size_t = 0, void * = 0);
 typedef int cudaError_t;
 enum { cudaSuccess = 0 };
-enum cudaMemcpyKind { cudaMemcpyHostToDevice = 1, cudaMemcpyDeviceToHost = 2 };
+enum cudaMemcpyKind {
+    cudaMemcpyHostToDevice = 1,
+    cudaMemcpyDeviceToHost = 2,
+    cudaMemcpyDeviceToDevice = 3
+};
 struct cudaDeviceProp {
     char name[256];
 };
@@ -314,6 +318,7 @@ struct DeviceBase {
         int len) = 0;
     virtual int fetchUnwritten(
         int which, int firstComp, int nComp, char *err, int len) = 0;
+    virtual int keepSlice(int which, char *err, int len) = 0;
     virtual int conservationBegin(
         const void *params, size_t bytes, size_t outBytes, char *err,
         int len) = 0;
@@ -348,6 +353,9 @@ struct Device : public DeviceBase {
     size_t edgeBytes = 0;
     // pinned copies of the current, the previous and the predictor slice
     Real *host[3] = {NULL, NULL, NULL};
+    // keepSlice: the kept slice (device memory only, read by fetchCells),
+    // allocated on first use
+    Real *kept = NULL;
     int *flags = NULL;
     EosDesc<Real> desc;
     // next holds tau_{n-1} at the start of a step
@@ -487,7 +495,13 @@ struct Device : public DeviceBase {
                 return 1;
             gatherCap = nv;
         }
-        const Real *from = slice[which == 0 ? cur : (which == 1 ? next : pred)];
+        if (which == 3 && kept == NULL) {
+            if (err) snprintf(err, len, "CUDA: fetchCells: no slice is kept");
+            return 1;
+        }
+        const Real *from =
+            (which == 3 ? kept
+                        : slice[which == 0 ? cur : (which == 1 ? next : pred)]);
         const int b = 256;
         cudaGather<Real><<<(unsigned)((nv + b - 1) / b), b, 0, st>>>(
             from, (size_t)nx * ny * neta, dCells, nCells, nComp, dGather);
@@ -499,6 +513,31 @@ struct Device : public DeviceBase {
             return 1;
         *out = hGather;
         return 0;
+    }
+
+    // the slice of tau_n into the kept slice, on the default stream: behind
+    // the stages in flight (which only read it) and ahead of the next
+    // step, whose second stage overwrites it. fetchCells(3) reads it on
+    // the default stream too
+    int keepSlice(int which, char *err, int len) {
+        if (which != 1) {
+            if (err)
+                snprintf(
+                    err, len,
+                    "CUDA: keepSlice: only the slice of "
+                    "tau_n");
+            return 1;
+        }
+        if (kept == NULL
+            && !ok(
+                cudaMalloc((void **)&kept, sliceBytes), "cudaMalloc", err, len))
+            return 1;
+        return ok(cudaMemcpyAsync(
+                      kept, slice[next], sliceBytes, cudaMemcpyDeviceToDevice,
+                      0),
+                  "keepSlice", err, len)
+                   ? 0
+                   : 1;
     }
 
     // fetch() of slice 1 (tau_n) while the step may run: on the side
@@ -601,6 +640,8 @@ struct Device : public DeviceBase {
             cudaFreeHost(host[k]);
             host[k] = NULL;
         }
+        cudaFree(kept);
+        kept = NULL;
         pCur = pPred = src = srcHost = NULL;
     }
     ~Device() {
@@ -819,7 +860,10 @@ struct Device : public DeviceBase {
         return 0;
     }
 
-    void *state(int which) { return host[which < 0 || which > 2 ? 0 : which]; }
+    // the kept slice (3) has no host copy: fetchCells reads it
+    void *state(int which) {
+        return (which >= 0 && which <= 2 ? host[which] : NULL);
+    }
 
     void *source() { return srcHost; }
 
@@ -832,6 +876,15 @@ struct Device : public DeviceBase {
     }
 
     int fetch(int which, int firstComp, int nComp_, char *err, int len) {
+        if (which < 0 || which > 2) {
+            if (err)
+                snprintf(
+                    err, len,
+                    "CUDA: fetch: no host copy of slice "
+                    "%d (fetchCells)",
+                    which);
+            return 1;
+        }
         const size_t n = (size_t)nx * ny * neta;
         const Real *from = slice[which == 0 ? cur : (which == 1 ? next : pred)];
         Real *to = host[which < 0 || which > 2 ? 0 : which];
@@ -1123,6 +1176,9 @@ int cudaFetchCells(
     char *err, int len) {
     return get(dev)->fetchCells(which, cells, nCells, out, err, len);
 }
+int cudaKeepSlice(void *dev, int which, char *err, int len) {
+    return get(dev)->keepSlice(which, err, len);
+}
 int cudaCoarseningRows(
     void *dev, double eThreshold, void *out, size_t outBytes, char *err,
     int len) {
@@ -1140,12 +1196,29 @@ int cudaConservationRows(
 }
 
 const MusicDeviceApi kCudaApi = {
-    cudaCreate, cudaDestroy, cudaName,   cudaResize,       cudaSetEos,
-    cudaState,  cudaUpload,  cudaStage,  cudaSource,       cudaUploadSource,
-    cudaFetch,  cudaDownload, cudaSetStrings, cudaConservationRows,
-    cudaSpecialize, cudaFinish, cudaFetchUnwritten,
-    cudaConservationBegin, cudaConservationEnd, cudaFetchCells,
-    cudaCoarseningRows, cudaEdgeMaxRows,
+    cudaCreate,
+    cudaDestroy,
+    cudaName,
+    cudaResize,
+    cudaSetEos,
+    cudaState,
+    cudaUpload,
+    cudaStage,
+    cudaSource,
+    cudaUploadSource,
+    cudaFetch,
+    cudaDownload,
+    cudaSetStrings,
+    cudaConservationRows,
+    cudaSpecialize,
+    cudaFinish,
+    cudaFetchUnwritten,
+    cudaConservationBegin,
+    cudaConservationEnd,
+    cudaFetchCells,
+    cudaCoarseningRows,
+    cudaEdgeMaxRows,
+    cudaKeepSlice,
 };
 
 }  // namespace

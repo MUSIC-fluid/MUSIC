@@ -65,6 +65,15 @@ class HydroinfoMUSIC {
     void dump_ideal_info_to_memory(
         double tau, float eta, float epsilon, float pressure, float entropy,
         float T, float ux, float uy, float ueta);
+    //! appends a frame of nCells cells at tau, the same as nCells calls of
+    //! dump_ideal_info_to_memory, and returns its first cell; the caller
+    //! fills every cell with set_ideal_cell, in the order of those calls.
+    //! The pointer is valid until the next frame is appended.
+    fluidCell_ideal *begin_frame(double tau, int nCells);
+    //! the cell that dump_ideal_info_to_memory stores for these values
+    static void set_ideal_cell(
+        fluidCell_ideal &cell, float eta, float epsilon, float pressure,
+        float entropy, float T, float ux, float uy, float ueta);
 
     int get_number_of_fluid_cells() const { return (lattice_ideal.size()); }
     void get_fluid_cell_with_index(const int idx, fluidCell *info) const;

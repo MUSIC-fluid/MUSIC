@@ -12,7 +12,8 @@ HydroinfoMUSIC::HydroinfoMUSIC() {
 HydroinfoMUSIC::~HydroinfoMUSIC() { clean_hydro_event(); }
 
 void HydroinfoMUSIC::clean_hydro_event() {
-    lattice_ideal.clear();
+    // release the memory too (clear keeps the capacity)
+    std::vector<fluidCell_ideal>().swap(lattice_ideal);
     hydroTauMax = 0.;
     itaumax = 0;
 }
@@ -374,6 +375,20 @@ void HydroinfoMUSIC::set_grid_infomatioin(const InitData &DATA) {
         (static_cast<int>((DATA.neta - 1) / DATA.output_evolution_every_N_eta)
          + 1);
     hydro_eta_max = hydro_eta_min + (ietamax - 1) * hydroDeta;
+
+    // room for every frame of the run (an output every
+    // output_evolution_every_N_timesteps steps, from step 0 to nt), so the
+    // store is not copied as it grows. Pages that are never written are
+    // never touched; a run that ends early only leaves the capacity unused.
+    if (DATA.nt > 0 && DATA.output_evolution_every_N_timesteps > 0) {
+        const size_t nFrames =
+            static_cast<size_t>(
+                DATA.nt / DATA.output_evolution_every_N_timesteps)
+            + 2;
+        const size_t cellsPerFrame =
+            static_cast<size_t>(ixmax) * iymax * ietamax;
+        lattice_ideal.reserve(lattice_ideal.size() + nFrames * cellsPerFrame);
+    }
 }
 
 void HydroinfoMUSIC::print_grid_information() {
@@ -392,6 +407,19 @@ void HydroinfoMUSIC::print_grid_information() {
     music_message.flush("info");
 }
 
+void HydroinfoMUSIC::set_ideal_cell(
+    fluidCell_ideal &cell, float eta, float epsilon, float pressure,
+    float entropy, float T, float ux, float uy, float ueta) {
+    cell.eta = eta;
+    cell.temperature = T * Util::hbarc;
+    cell.ed = epsilon * Util::hbarc;
+    cell.sd = entropy;
+    cell.pressure = pressure * Util::hbarc;
+    cell.ux = ux;
+    cell.uy = uy;
+    cell.ueta = ueta;
+}
+
 void HydroinfoMUSIC::dump_ideal_info_to_memory(
     double tau, float eta, float epsilon, float pressure, float entropy,
     float T, float ux, float uy, float ueta) {
@@ -400,13 +428,19 @@ void HydroinfoMUSIC::dump_ideal_info_to_memory(
         itaumax++;
     }
     fluidCell_ideal new_cell;
-    new_cell.eta = eta;
-    new_cell.temperature = T * Util::hbarc;
-    new_cell.ed = epsilon * Util::hbarc;
-    new_cell.sd = entropy;
-    new_cell.pressure = pressure * Util::hbarc;
-    new_cell.ux = ux;
-    new_cell.uy = uy;
-    new_cell.ueta = ueta;
+    set_ideal_cell(new_cell, eta, epsilon, pressure, entropy, T, ux, uy, ueta);
     lattice_ideal.push_back(new_cell);
+}
+
+fluidCell_ideal *HydroinfoMUSIC::begin_frame(double tau, int nCells) {
+    if (nCells <= 0) return (nullptr);
+    // every cell of the frame has the same tau: the bookkeeping of
+    // dump_ideal_info_to_memory happens at most at the first of them
+    if (tau > hydroTauMax) {
+        hydroTauMax = tau;
+        itaumax++;
+    }
+    const size_t first = lattice_ideal.size();
+    lattice_ideal.resize(first + static_cast<size_t>(nCells));
+    return (lattice_ideal.data() + first);
 }

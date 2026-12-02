@@ -44,6 +44,7 @@ class CpuBackend : public Backend {
     // step (the previous slice of the viscous update), then tau_{n+1}
     std::vector<Real> slice_[3];
     int cur_ = 0, pred_ = 1, next_ = 2;
+    std::vector<Real> kept_;  // keepSlice
     std::vector<Real> pCur_, pPred_;
     //! mu_B / T (baryon diffusion only, allocated on first use): aCur_ of
     //! the first stage's input slice, aOld_ of the slice before it in the
@@ -71,6 +72,7 @@ class CpuBackend : public Backend {
         n_ = nx * ny * neta;
         nComp_ = nComp;
         for (auto &s : slice_) s.assign(static_cast<size_t>(nComp) * n_, Real(0));
+        kept_.clear();
         pCur_.assign(n_, Real(0));
         pPred_.assign(n_, Real(0));
         aCur_.clear();
@@ -105,7 +107,17 @@ class CpuBackend : public Backend {
     }
 
     void *state(int which) {
+        if (which == 3) return (kept_.data());
         return (slice_[which == 0 ? cur_ : (which == 1 ? next_ : pred_)].data());
+    }
+    bool canKeepSlice() const { return (true); }
+    bool keepSlice(int which, std::string &err) {
+        if (which != 1) {
+            err = "keepSlice: only the slice of tau_n";
+            return (false);
+        }
+        kept_ = slice_[next_];
+        return (true);
     }
     bool upload(std::string &) { return (true); }
     bool download(std::string &) { return (true); }
@@ -317,6 +329,12 @@ class CApiBackend : public Backend {
             err));
     }
     void *state(int which) { return (api_->state(dev_, which)); }
+    bool canKeepSlice() const { return (api_->keepSlice != nullptr); }
+    bool keepSlice(int which, std::string &err) {
+        err.clear();
+        if (api_->keepSlice == nullptr) return (false);
+        return (check(api_->keepSlice(dev_, which, err_, sizeof(err_)), err));
+    }
     bool upload(std::string &err) {
         return (check(api_->upload(dev_, err_, sizeof(err_)), err));
     }
@@ -517,14 +535,14 @@ DeviceHydro::~DeviceHydro() {
         pending_ = false;
     }
     if (backend_ == nullptr || nSteps_ == 0) return;
-    music_message << "device: " << nSteps_ << " steps, "
-                  << stepSeconds_
+    music_message << "device: " << nSteps_ << " steps, " << stepSeconds_
                   << " s launching and waiting for the device (the steps "
                      "overlap the host work), "
                   << downloadSeconds_ << " s copying to the host Fields ("
-                  << nFullSyncs_ << " full, " << nPartialSyncs_
-                  << " partial, " << nOverlapSyncs_
-                  << " of the current slice during the step), "
+                  << nFullSyncs_ << " full, " << nPartialSyncs_ << " partial, "
+                  << nOverlapSyncs_ << " of the current slice during the step, "
+                  << nFreezeoutGathers_
+                  << " freeze-out checks from e and the surface cells), "
                   << diagSeconds_ << " s for the conservation sums ("
                   << nConsAhead_ << " computed right after their step)";
     if (nCoarsenChecks_ > 0)
@@ -1089,6 +1107,8 @@ void DeviceHydro::upload(const Fields &curr, const Fields &prev, double tau) {
     std::string err;
     consAheadValid_ = false;
     if (curr.nX() != nx_ || curr.nY() != ny_ || curr.nEta() != neta_) {
+        // the backend drops the kept slice with the old grid
+        keptValid_ = false;
         nx_ = curr.nX();
         ny_ = curr.nY();
         neta_ = curr.nEta();
@@ -1542,6 +1562,113 @@ void DeviceHydro::syncCurrentDuringStep(Fields &curr) {
     downloadSeconds_ += std::chrono::duration<double>(
                             std::chrono::steady_clock::now() - t0)
                             .count();
+}
+
+void DeviceHydro::energyDuringStep(Fields &dst) {
+    if (!pending_) fail("energyDuringStep: no step is running");
+    if (dst.nX() != nx_ || dst.nY() != ny_ || dst.nEta() != neta_)
+        fail("energyDuringStep: the Fields are not the size of the grid");
+    const auto t0 = std::chrono::steady_clock::now();
+    // e is component 0; after beginStep the slice of tau_n is slice 1
+    std::string err;
+    if (!backend_->fetchUnwritten(1, 0, 1, err)) fail(err);
+    if (float_) {
+        copyEnergy(dst, static_cast<const float *>(backend_->state(1)));
+    } else {
+        copyEnergy(dst, static_cast<const double *>(backend_->state(1)));
+    }
+    nFreezeoutGathers_++;
+    downloadSeconds_ +=
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - t0)
+            .count();
+}
+
+template <typename Real>
+void DeviceHydro::copyEnergy(Fields &dst, const Real *s) const {
+    const int nx = nx_, ny = ny_, neta = neta_;
+#pragma omp parallel for collapse(2) schedule(static)
+    for (int ieta = 0; ieta < neta; ieta++)
+        for (int iy = 0; iy < ny; iy++)
+            for (int ix = 0; ix < nx; ix++)
+                dst.e_[dst.getFieldIdx(ix, iy, ieta)] =
+                    s[ix + nx * (iy + ny * ieta)];
+}
+
+template <typename Real>
+void DeviceHydro::storeListed(
+    Fields &arena, const Real *s, const std::vector<int> &cells) const {
+    const size_t n = static_cast<size_t>(nx_) * ny_ * neta_;
+    const int nCells = static_cast<int>(cells.size());
+#pragma omp parallel for schedule(static)
+    for (int k = 0; k < nCells; k++) {
+        const int i = cells[k];
+        const int ix = i % nx_;
+        const int iy = (i / nx_) % ny_;
+        const int ieta = i / (nx_ * ny_);
+        storeCell(arena, arena.getFieldIdx(ix, iy, ieta), s, n, i);
+    }
+}
+
+void DeviceHydro::gatherSlice(
+    Fields &dst, int which, const std::vector<int> &cells) {
+    if (dst.nX() != nx_ || dst.nY() != ny_ || dst.nEta() != neta_)
+        fail("gatherSlice: the Fields are not the size of the grid");
+    if (cells.empty()) return;
+    const auto t0 = std::chrono::steady_clock::now();
+    std::string err;
+    const void *g = nullptr;
+    if (backend_->fetchCells(which, cells, g, err)) {
+        if (float_) {
+            downloadGathered(dst, static_cast<const float *>(g), cells);
+        } else {
+            downloadGathered(dst, static_cast<const double *>(g), cells);
+        }
+    } else {
+        if (!err.empty()) fail(err);
+        // the backend's state() is the slice itself (Metal, the CPU) or
+        // a copy of it that fetch() fills
+        const int nComp =
+            (viscous_ ? int(music_device::kNCompVisc)
+                      : int(music_device::kNComp));
+        if (which == 1 ? !backend_->fetchUnwritten(1, 0, nComp, err)
+                       : !backend_->fetch(which, 0, nComp, err))
+            fail(err);
+        if (float_) {
+            storeListed(
+                dst, static_cast<const float *>(backend_->state(which)), cells);
+        } else {
+            storeListed(
+                dst, static_cast<const double *>(backend_->state(which)),
+                cells);
+        }
+    }
+    downloadSeconds_ +=
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - t0)
+            .count();
+}
+
+void DeviceHydro::gatherDuringStep(Fields &dst, const std::vector<int> &cells) {
+    if (!pending_) fail("gatherDuringStep: no step is running");
+    gatherSlice(dst, 1, cells);
+}
+
+void DeviceHydro::keepDuringStep() {
+    if (!pending_) fail("keepDuringStep: no step is running");
+    std::string err;
+    if (!backend_->keepSlice(1, err))
+        fail(err.empty() ? std::string("keepDuringStep: not supported") : err);
+    keptValid_ = true;
+}
+
+void DeviceHydro::gatherKept(Fields &dst, const std::vector<int> *cells) {
+    if (!keptValid_) fail("gatherKept: no slice is kept");
+    if (cells != nullptr) {
+        gatherSlice(dst, 3, *cells);
+        return;
+    }
+    std::vector<int> all(static_cast<size_t>(nx_) * ny_ * neta_);
+    for (size_t i = 0; i < all.size(); i++) all[i] = static_cast<int>(i);
+    gatherSlice(dst, 3, all);
 }
 
 void DeviceHydro::requireIdle(const char *what) const {
