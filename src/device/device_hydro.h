@@ -340,6 +340,13 @@ class DeviceHydro {
     //! the strings of the current tau frame, packed for setStrings
     template <typename Real>
     void packStrings(std::vector<unsigned char> &out, int &nActive) const;
+    //! the column index of the packed strings (device_strings.h): buf holds
+    //! the header and the nStr records, reach the transverse box (x_lo,
+    //! x_hi, y_lo, y_hi) each string's sources can reach. No index (and
+    //! every cell walks every string) if a float buffer could not hold it
+    void buildStringColumns(
+        std::vector<double> &buf, const std::vector<double> &reach, int nStr,
+        bool floatBuffer) const;
     template <typename Real>
     void uploadT(const Fields &arena, double tau, Real *s) const;
     template <typename Real>

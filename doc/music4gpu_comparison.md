@@ -117,6 +117,8 @@ built.
 
 ### 6. Solver stall break
 
+**Measured, not adopted:** our float solves never stall; see [music4gpu_items_6_7.md](music4gpu_items_6_7.md).
+
 MUSIC4GPU `48e8776`. Their float solvers stopped on an absolute step
 below 1e-7, which is below the float ulp of u⁰ above ~1.7, so stuck
 lanes ran all 60 iterations. They added a break when the iterate stops
@@ -129,6 +131,8 @@ bit-identical, but it would change CPU results in the cases that now
 reach `max_iter`.
 
 ### 7. Strings on the device: bin by transverse reach (bit-identical)
+
+**Done:** see [music4gpu_items_6_7.md](music4gpu_items_6_7.md).
 
 MUSIC4GPU `fa6ec5b`. Every cell walks every string of the current τ
 (`kernelStringSource`), although only strings within 8 σ_x in x and y

@@ -14,6 +14,15 @@
 // quantities that depend on the string alone (the normalisations, the skip
 // distances) are computed on the host with the host's expressions.
 //
+// The column index: the transverse grid is cut into tiles of kStrColCells
+// x kStrColCells cells, and after the records the host lists, for each
+// tile, the strings whose sources can reach one of its cells (their
+// transverse skip distances, with a cell to spare), in the order of the
+// records. A cell walks the strings of its tile only: the others are those
+// every loop skips for it, so the sums keep their terms and their order.
+// At kStrColTable: nTiles + 1 start offsets, then the string indices.
+// kStrColNX = 0: no index, every cell walks every string.
+//
 // Every function copies its host version statement by statement (in
 // double, backend 1 reproduces the host source bit for bit).
 
@@ -44,9 +53,12 @@ enum StrHead {
     kStrDx,  // DATA.delta_x, delta_y, delta_eta
     kStrDy,
     kStrDeta,
-    kStrHbarc,   // Util::hbarc
-    kStrTauCap,  // DATA.stringSourceTauMax
-    kStrRatioQ,  // DATA.ratio_q (with kStrUseBQ)
+    kStrHbarc,     // Util::hbarc
+    kStrTauCap,    // DATA.stringSourceTauMax
+    kStrRatioQ,    // DATA.ratio_q (with kStrUseBQ)
+    kStrColNX,     // tiles along x (0: no column index)
+    kStrColCells,  // cells per tile side
+    kStrColTable,  // offset of the column index in the buffer
     kStrHead
 };
 
@@ -98,6 +110,33 @@ enum StrRec {
     kRSkipEta,  // n_sigma_skip sigma_eta
     kStrRec
 };
+
+//! the strings cell (ix, iy) walks: k = stringColAt(S, col, j) for j in
+//! [stringColBegin(S, col), stringColEnd(S, col)); col = -1: all
+template <typename Real>
+MD_FN int stringColumn(MD_GLOBAL const Real *S, int ix, int iy) {
+    const int nTx = int(S[kStrColNX]);
+    if (nTx == 0) return -1;
+    const int cells = int(S[kStrColCells]);
+    return (ix / cells + nTx * (iy / cells));
+}
+template <typename Real>
+MD_FN int stringColBegin(MD_GLOBAL const Real *S, int col) {
+    return (col < 0 ? 0 : int(S[int(S[kStrColTable]) + col]));
+}
+template <typename Real>
+MD_FN int stringColEnd(MD_GLOBAL const Real *S, int col) {
+    return (
+        col < 0 ? int(S[kStrNStrings])
+                : int(S[int(S[kStrColTable]) + col + 1]));
+}
+template <typename Real>
+MD_FN int stringColAt(MD_GLOBAL const Real *S, int col, int j) {
+    if (col < 0) return j;
+    const int table = int(S[kStrColTable]);
+    const int nTiles = int(S[table - 1]);
+    return int(S[table + nTiles + 1 + j]);
+}
 
 template <typename Real>
 MD_FN Real stringEtaFraction(Real eta, Real left, Real right) {
@@ -194,17 +233,18 @@ MD_FN Real stringTransverseCoord(Real xl, Real xr, Real etaFrac, Real tilt) {
 //! HydroSourceStrings::get_hydro_energy_source
 template <typename Real>
 MD_FN void stringEnergySource(
-    MD_GLOBAL const Real *S, Real tau, Real x, Real y, Real eta_s,
+    MD_GLOBAL const Real *S, int col, Real tau, Real x, Real y, Real eta_s,
     MD_THREAD Real *j_mu) {
     for (int k = 0; k < 4; k++) j_mu[k] = Real(0);
     if (S[kStrNEnergy] == Real(0) && S[kStrNRemnant] == Real(0)) return;
-    const int nStr = int(S[kStrNStrings]);
+    const int jBegin = stringColBegin(S, col);
+    const int jEnd = stringColEnd(S, col);
     MD_GLOBAL const Real *R0 = S + kStrHead;
     const Real preEqFlowFactor_ = S[kStrPreEqFlow];
     const Real dtau = S[kStrDtau];
     const Real exp_tau = Real(1.) / tau;
-    for (int k = 0; k < nStr; k++) {
-        MD_GLOBAL const Real *it = R0 + k * kStrRec;
+    for (int j = jBegin; j < jEnd; j++) {
+        MD_GLOBAL const Real *it = R0 + stringColAt(S, col, j) * kStrRec;
         if (it[kRInEnergy] == Real(0) || it[kRNorm] == Real(0.)) continue;
         const Real sigma_x = it[kRSigmaX];
         const Real sigma_eta = it[kRSigmaEta];
@@ -247,8 +287,8 @@ MD_FN void stringEnergySource(
         j_mu[2] += local_eperp * sinh_perp * sin(phi_perp);
         j_mu[3] += local_eperp * sinh_long * cosh_perp;
     }
-    for (int k = 0; k < nStr; k++) {
-        MD_GLOBAL const Real *it = R0 + k * kStrRec;
+    for (int j = jBegin; j < jEnd; j++) {
+        MD_GLOBAL const Real *it = R0 + stringColAt(S, col, j) * kStrRec;
         if (it[kRInRemnant] == Real(0)) continue;
         const Real sigma_x = it[kRSigmaX];
         const Real sigma_eta = it[kRSigmaEta];
@@ -322,7 +362,7 @@ MD_FN Real stringPDotU(
 //! HydroSourceStrings::get_hydro_rhob_source
 template <typename Real>
 MD_FN Real stringRhobSource(
-    MD_GLOBAL const Real *S, Real tau, Real x, Real y, Real eta_s,
+    MD_GLOBAL const Real *S, int col, Real tau, Real x, Real y, Real eta_s,
     MD_THREAD const Real *u_mu) {
     Real res = Real(0.);
     if (S[kStrNBaryon] == Real(0)) return (res);
@@ -330,10 +370,11 @@ MD_FN Real stringRhobSource(
     const Real dtau = S[kStrDtau];
     const Real parton_quench_factor = S[kStrQuench];
     const Real exp_tau = Real(1.0) / tau;
-    const int nStr = int(S[kStrNStrings]);
+    const int jBegin = stringColBegin(S, col);
+    const int jEnd = stringColEnd(S, col);
     MD_GLOBAL const Real *R0 = S + kStrHead;
-    for (int k = 0; k < nStr; k++) {
-        MD_GLOBAL const Real *it = R0 + k * kStrRec;
+    for (int j = jBegin; j < jEnd; j++) {
+        MD_GLOBAL const Real *it = R0 + stringColAt(S, col, j) * kStrRec;
         if (it[kRInBaryon] == Real(0)) continue;
         const Real sigma_x = it[kRSigmaX];
         const Real sigma_eta = it[kRSigmaEta];
@@ -397,11 +438,11 @@ MD_FN Real stringRhobSource(
 //! HydroSourceStrings::get_hydro_rhoQ_source
 template <typename Real>
 MD_FN Real stringRhoQSource(
-    MD_GLOBAL const Real *S, Real tau, Real x, Real y, Real eta_s,
+    MD_GLOBAL const Real *S, int col, Real tau, Real x, Real y, Real eta_s,
     MD_THREAD const Real *u_mu) {
     Real res = Real(0.);
     if (S[kStrUseBQ] != Real(0)) {
-        Real nb = stringRhobSource(S, tau, x, y, eta_s, u_mu);
+        Real nb = stringRhobSource(S, col, tau, x, y, eta_s, u_mu);
         res = S[kStrRatioQ] * nb;
         return (res);
     }
@@ -416,10 +457,11 @@ MD_FN Real stringRhoQSource(
         p_dot_u = stringPDotU(u_mu, eta_s, y_dump, y_dump_perp, fl);
     }
     const Real exp_tau = Real(1.0) / tau;
-    const int nStr = int(S[kStrNStrings]);
+    const int jBegin = stringColBegin(S, col);
+    const int jEnd = stringColEnd(S, col);
     MD_GLOBAL const Real *R0 = S + kStrHead;
-    for (int k = 0; k < nStr; k++) {
-        MD_GLOBAL const Real *it = R0 + k * kStrRec;
+    for (int j = jBegin; j < jEnd; j++) {
+        MD_GLOBAL const Real *it = R0 + stringColAt(S, col, j) * kStrRec;
         if (it[kRInElectric] == Real(0)) continue;
         const Real sigma_x = it[kRSigmaX];
         const Real sigma_eta = it[kRSigmaEta];
@@ -479,7 +521,8 @@ MD_FN void kernelStringSource(
     Real j_mu[4];
     Real u_local[4];
     for (int ii = 0; ii < 4; ii++) u_local[ii] = sIn[(4 + ii) * n + i];
-    stringEnergySource(S, tauRk, x_local, y_local, eta_s_local, j_mu);
+    const int col = stringColumn(S, ix, iy);
+    stringEnergySource(S, col, tauRk, x_local, y_local, eta_s_local, j_mu);
     bool isNan = false;
     for (int ii = 0; ii < 4; ii++) {
         qi_source[ii] = tauRk * j_mu[ii];
@@ -488,12 +531,14 @@ MD_FN void kernelStringSource(
     if (S[kStrRhob] != Real(0)) {
         qi_source[4] =
             (tauRk
-             * stringRhobSource(S, tauRk, x_local, y_local, eta_s_local, u_local));
+             * stringRhobSource(
+                 S, col, tauRk, x_local, y_local, eta_s_local, u_local));
     }
     if (S[kStrQS] != Real(0)) {
         qi_source[5] =
             (tauRk
-             * stringRhoQSource(S, tauRk, x_local, y_local, eta_s_local, u_local));
+             * stringRhoQSource(
+                 S, col, tauRk, x_local, y_local, eta_s_local, u_local));
     }
     for (int a = 0; a < 7; a++) src[a * n + i] = qi_source[a];
     if (isNan) flagOr(flags, kFlagSourceNan);

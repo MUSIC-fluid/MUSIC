@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <sstream>
 #include <utility>
 
@@ -1451,6 +1452,8 @@ void DeviceHydro::packStrings(
     // list is a subsequence of it
     size_t cursor[4] = {0, 0, 0, 0};
     std::vector<double> buf(kStrHead, 0.);
+    // per packed string: the transverse box its sources can reach
+    std::vector<double> reach;
     int nStr = 0;
     for (const auto &it : all) {
         bool in[4];
@@ -1504,6 +1507,27 @@ void DeviceHydro::packStrings(
         r[kRSkipX] = HydroSourceStrings::smearingCutoff * q.sigma_x;
         r[kRSkipEta] = HydroSourceStrings::smearingCutoff * q.sigma_eta;
         buf.insert(buf.end(), r, r + kStrRec);
+        // the energy source sits at stringTransverseCoord, within tilt / 2
+        // |x_l - x_r| of the centre (the tilt > 0 cap only pulls it in),
+        // the other sources at the ends: plus the skip distance
+        const double box[2][2] = {{q.x_pl, q.x_pr}, {q.y_pl, q.y_pr}};
+        for (int d = 0; d < 2; d++) {
+            const double c = 0.5 * (box[d][0] + box[d][1]);
+            const double half =
+                0.5 * std::abs(q.string_tilt * (box[d][0] - box[d][1]));
+            // std::min and max would drop a NaN
+            if (!(std::isfinite(c) && std::isfinite(half))) {
+                reach.push_back(std::numeric_limits<double>::quiet_NaN());
+                reach.push_back(std::numeric_limits<double>::quiet_NaN());
+                continue;
+            }
+            reach.push_back(
+                std::min(std::min(box[d][0], box[d][1]), c - half)
+                - r[kRSkipX]);
+            reach.push_back(
+                std::max(std::max(box[d][0], box[d][1]), c + half)
+                + r[kRSkipX]);
+        }
         nStr++;
     }
     buf[kStrNStrings] = nStr;
@@ -1527,6 +1551,7 @@ void DeviceHydro::packStrings(
     buf[kStrDeta] = DATA.delta_eta;
     buf[kStrHbarc] = Util::hbarc;
     buf[kStrTauCap] = DATA.stringSourceTauMax;
+    buildStringColumns(buf, reach, nStr, sizeof(Real) == sizeof(float));
     out.resize(buf.size() * sizeof(Real));
     Real *o = reinterpret_cast<Real *>(out.data());
     for (size_t k = 0; k < buf.size(); k++) o[k] = Real(buf[k]);
@@ -1534,6 +1559,90 @@ void DeviceHydro::packStrings(
     for (int l = 0; l < 4; l++) nActive += static_cast<int>(lists[l]->size());
 }
 
+void DeviceHydro::buildStringColumns(
+    std::vector<double> &buf, const std::vector<double> &reach, int nStr,
+    bool floatBuffer) const {
+    using namespace music_device;
+    buf[kStrColNX] = 0.;
+    if (nStr == 0) return;
+    // tiles of about a quarter of the smallest reach, so that a cell walks
+    // few strings that do not reach it, and a string is listed in few tiles
+    double minSkip = std::numeric_limits<double>::max();
+    for (int k = 0; k < nStr; k++)
+        minSkip = std::min(
+            minSkip,
+            buf[kStrHead + static_cast<size_t>(k) * kStrRec + kRSkipX]);
+    const double cellSize = std::max(DATA.delta_x, DATA.delta_y);
+    int cells = 1;
+    if (std::isfinite(minSkip) && minSkip > 0.)
+        cells = static_cast<int>(std::min(
+            std::ceil(0.25 * minSkip / cellSize),
+            static_cast<double>(std::max(nx_, ny_))));
+    cells = std::max(cells, 1);
+    const int nTx = (nx_ + cells - 1) / cells;
+    const int nTy = (ny_ + cells - 1) / cells;
+    const int nTiles = nTx * nTy;
+    // the tiles of each string: its cells, one to spare on each side (the
+    // kernel's cell positions and distances round), all of them if the box
+    // is not finite (a NaN source reaches every cell)
+    std::vector<int> range(4 * static_cast<size_t>(nStr));
+    const double lo[2] = {DATA.xMin(), DATA.yMin()};
+    const double step[2] = {DATA.delta_x, DATA.delta_y};
+    const int n[2] = {nx_, ny_};
+    const int nT[2] = {nTx, nTy};
+    size_t nEntries = 0;
+    for (int k = 0; k < nStr; k++) {
+        int *rk = &range[4 * static_cast<size_t>(k)];
+        for (int d = 0; d < 2; d++) {
+            const double a = reach[4 * static_cast<size_t>(k) + 2 * d];
+            const double b = reach[4 * static_cast<size_t>(k) + 2 * d + 1];
+            if (!(std::isfinite(a) && std::isfinite(b))) {
+                rk[2 * d] = 0;
+                rk[2 * d + 1] = nT[d] - 1;
+                continue;
+            }
+            const double i0 = std::ceil((a - lo[d]) / step[d]) - 1.;
+            const double i1 = std::floor((b - lo[d]) / step[d]) + 1.;
+            if (i1 < 0. || i0 > n[d] - 1. || i0 > i1) {
+                rk[2 * d] = 1;
+                rk[2 * d + 1] = 0;  // empty
+                continue;
+            }
+            rk[2 * d] = static_cast<int>(std::max(i0, 0.)) / cells;
+            rk[2 * d + 1] = static_cast<int>(std::min(i1, n[d] - 1.)) / cells;
+        }
+        if (rk[0] <= rk[1] && rk[2] <= rk[3])
+            nEntries +=
+                static_cast<size_t>(rk[1] - rk[0] + 1) * (rk[3] - rk[2] + 1);
+    }
+    // float holds the integers up to 2^24 exactly
+    const size_t table = buf.size() + 1;
+    const size_t total = table + nTiles + 1 + nEntries;
+    if (floatBuffer && total >= (static_cast<size_t>(1) << 24)) return;
+    std::vector<size_t> start(nTiles + 1, 0);
+    for (int k = 0; k < nStr; k++) {
+        const int *rk = &range[4 * static_cast<size_t>(k)];
+        for (int ty = rk[2]; ty <= rk[3]; ty++)
+            for (int tx = rk[0]; tx <= rk[1]; tx++) start[tx + nTx * ty + 1]++;
+    }
+    for (int t = 0; t < nTiles; t++) start[t + 1] += start[t];
+    buf.resize(total);
+    buf[table - 1] = nTiles;
+    for (int t = 0; t <= nTiles; t++)
+        buf[table + t] = static_cast<double>(start[t]);
+    // in the order of the records
+    std::vector<size_t> fill(start.begin(), start.end() - 1);
+    double *entries = &buf[table + nTiles + 1];
+    for (int k = 0; k < nStr; k++) {
+        const int *rk = &range[4 * static_cast<size_t>(k)];
+        for (int ty = rk[2]; ty <= rk[3]; ty++)
+            for (int tx = rk[0]; tx <= rk[1]; tx++)
+                entries[fill[tx + nTx * ty]++] = k;
+    }
+    buf[kStrColNX] = nTx;
+    buf[kStrColCells] = cells;
+    buf[kStrColTable] = static_cast<double>(table);
+}
 
 void DeviceHydro::syncCurrentDuringStep(Fields &curr) {
     if (!pending_) fail("syncCurrentDuringStep: no step is running");
