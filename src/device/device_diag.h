@@ -38,8 +38,7 @@ MD_FN void kernelConservationRow(
     const Real cosh_eta = cosh(eta_s);
     const Real sinh_eta = sinh(eta_s);
     Real rN_B = Real(0.0), rN_Q = Real(0.0), rN_S = Real(0.0);
-    Real rT_t = Real(0.0), rT_x = Real(0.0), rT_y = Real(0.0),
-         rT_z = Real(0.0);
+    Real rT_t = Real(0.0), rT_x = Real(0.0), rT_y = Real(0.0), rT_z = Real(0.0);
     Real eps_max = Real(0.0);
     Real rhob_max = Real(0.0);
     Real rhoq_max = Real(-10.0);
@@ -65,8 +64,10 @@ MD_FN void kernelConservationRow(
         for (int a = 0; a < 4; a++) {
             const Real g = (a == 0 ? Real(-1.) : Real(0.));
             const Real ua = sCurr[(4 + a) * n + Idx];
-            const Real WCurr = (viscous ? sCurr[(kOffW + a) * n + Idx] : Real(0.));
-            const Real WPrev = (viscous ? sPrev[(kOffW + a) * n + Idx] : Real(0.));
+            const Real WCurr =
+                (viscous ? sCurr[(kOffW + a) * n + Idx] : Real(0.));
+            const Real WPrev =
+                (viscous ? sPrev[(kOffW + a) * n + Idx] : Real(0.));
             const Real VCurr = WCurr + PiCurr * (g + u0 * ua);
             const Real VPrev =
                 WPrev + PiPrev * (g + u0Prev * sPrev[(4 + a) * n + Idx]);
@@ -74,8 +75,10 @@ MD_FN void kernelConservationRow(
                    + (a == 0 ? -pressure : Real(0.)) + wCurr * VCurr
                    + wPrev * VPrev;
         }
-        const Real q0Curr = (viscous ? sCurr[(kOffW + 10) * n + Idx] : Real(0.));
-        const Real q0Prev = (viscous ? sPrev[(kOffW + 10) * n + Idx] : Real(0.));
+        const Real q0Curr =
+            (viscous ? sCurr[(kOffW + 10) * n + Idx] : Real(0.));
+        const Real q0Prev =
+            (viscous ? sPrev[(kOffW + 10) * n + Idx] : Real(0.));
         rN_B += rhob * u0 + wCurr * q0Curr + wPrev * q0Prev;
         rN_Q += rhoq * u0;
         rN_S += rhos * u0;
@@ -133,14 +136,15 @@ MD_FN void kernelCoarseningRow(
         if (!(e > eThreshold)) continue;
         Real de = Real(0.), du = Real(0.);
         for (int d = 0; d < 2; d++) {
-            if (d == 0 ? !inX : !(ny > 4 && iy >= 2 && iy < ny - 2))
-                continue;
+            if (d == 0 ? !inX : !(ny > 4 && iy >= 2 && iy < ny - 2)) continue;
             const int step = (d == 0 ? 2 : 2 * nx);
             const int j0 = i - step, j1 = i + step;
             de = dmax(de, fabs(s[j0] - Real(2.) * e + s[j1]) / e);
             for (int m = 5; m < 7; m++)
-                du = dmax(du, fabs(s[m * n + j0] - Real(2.) * s[m * n + i]
-                                   + s[m * n + j1]));
+                du = dmax(
+                    du, fabs(
+                            s[m * n + j0] - Real(2.) * s[m * n + i]
+                            + s[m * n + j1]));
         }
         wSum += e;
         eSum += e * de;

@@ -30,7 +30,7 @@ class Cell_info {
     const InitData &DATA;
     const EOS &eos;
     U_derivative u_derivative_helper;
-    pretty_ostream music_message{std::string("📊 Cell_info")};
+    pretty_ostream music_message {std::string("📊 Cell_info")};
 
     int deltaf_qmu_coeff_table_length_T;
     int deltaf_qmu_coeff_table_length_mu;
@@ -193,8 +193,8 @@ class Cell_info {
     //! the faces of the outflow: face j is the face normal to mu (1 = x,
     //! 2 = y, 3 = eta) on side 0 (-) or 1 (+) of the cell (ix, iy, ieta)
     static void outflowFace(
-        int j, int nx, int ny, int neta, int &ix, int &iy, int &ieta,
-        int &mu, int &side);
+        int j, int nx, int ny, int neta, int &ix, int &iy, int &ieta, int &mu,
+        int &side);
     static int outflowFaceCount(int nx, int ny, int neta);
 
     //! records the outflow rate of arena at tau before the grid is remapped

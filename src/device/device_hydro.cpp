@@ -61,8 +61,9 @@ class CpuBackend : public Backend {
 
   public:
     std::string name() const {
-        return (sizeof(Real) == 8 ? "CPU (device kernels, double)"
-                                  : "CPU (device kernels, float)");
+        return (
+            sizeof(Real) == 8 ? "CPU (device kernels, double)"
+                              : "CPU (device kernels, float)");
     }
     int realSize() const { return (sizeof(Real)); }
 
@@ -72,7 +73,8 @@ class CpuBackend : public Backend {
         neta_ = neta;
         n_ = nx * ny * neta;
         nComp_ = nComp;
-        for (auto &s : slice_) s.assign(static_cast<size_t>(nComp) * n_, Real(0));
+        for (auto &s : slice_)
+            s.assign(static_cast<size_t>(nComp) * n_, Real(0));
         kept_.clear();
         pCur_.assign(n_, Real(0));
         pPred_.assign(n_, Real(0));
@@ -82,7 +84,8 @@ class CpuBackend : public Backend {
             const size_t nf = faceCount(nx, ny, neta, d + 1);
             flux_[d].assign(static_cast<size_t>(kNTJ) * nf, Real(0));
             if (nComp == kNCompVisc) {
-                wFace_[d].assign(static_cast<size_t>(kNWFaceVals) * nf, Real(0));
+                wFace_[d].assign(
+                    static_cast<size_t>(kNWFaceVals) * nf, Real(0));
             } else {
                 wFace_[d].clear();
             }
@@ -109,7 +112,8 @@ class CpuBackend : public Backend {
 
     void *state(int which) {
         if (which == 3) return (kept_.data());
-        return (slice_[which == 0 ? cur_ : (which == 1 ? next_ : pred_)].data());
+        return (
+            slice_[which == 0 ? cur_ : (which == 1 ? next_ : pred_)].data());
     }
     bool canKeepSlice() const { return (true); }
     bool keepSlice(int which, std::string &err) {
@@ -209,7 +213,8 @@ class CpuBackend : public Backend {
             const Real *sIn = slice_[rk == 0 ? cur_ : pred_].data();
             // the second stage averages with tau_n; the viscous update of
             // the first stage takes its time derivatives against tau_{n-1}
-            const Real *sPrev = slice_[rk == 0 && viscous ? next_ : cur_].data();
+            const Real *sPrev =
+                slice_[rk == 0 && viscous ? next_ : cur_].data();
             Real *pIn = (rk == 0 ? pCur_ : pPred_).data();
             Real *sOut = slice_[rk == 0 ? pred_ : next_].data();
             const int n = n_;
@@ -220,10 +225,12 @@ class CpuBackend : public Backend {
                 aCur_.assign(n, Real(0));
                 aOld_.assign(n, Real(0));
             }
-            Real *aIn = (withMuBOverT ? (rk == 0 ? aCur_ : aOld_).data()
-                                      : pCur_.data());
-            Real *aPrev = (withMuBOverT ? (rk == 0 ? aOld_ : aCur_).data()
-                                        : pCur_.data());
+            Real *aIn =
+                (withMuBOverT ? (rk == 0 ? aCur_ : aOld_).data()
+                              : pCur_.data());
+            Real *aPrev =
+                (withMuBOverT ? (rk == 0 ? aOld_ : aCur_).data()
+                              : pCur_.data());
             if (P.stringSource && strings_.empty()) {
                 err = "the strings were not set";
                 return (false);
@@ -269,8 +276,8 @@ class CpuBackend : public Backend {
                     for (int i = 0; i < n; i++)
                         kernelCellVisc(
                             P, D, tab, sIn, sPrev, pIn, pCur_.data(), aIn,
-                            aPrev, flux_[0].data(), flux_[1].data(), flux_[2].data(),
-                            wFace_[0].data(), wFace_[1].data(),
+                            aPrev, flux_[0].data(), flux_[1].data(),
+                            flux_[2].data(), wFace_[0].data(), wFace_[1].data(),
                             wFace_[2].data(), src_.data(), sOut, i, &f);
                 } else {
 #pragma omp for schedule(dynamic, 64)
@@ -357,12 +364,10 @@ class CApiBackend : public Backend {
     }
     bool fetch(int which, int firstComp, int nComp, std::string &err) {
         return (check(
-            api_->fetch(
-                dev_, which, firstComp, nComp, err_, sizeof(err_)),
+            api_->fetch(dev_, which, firstComp, nComp, err_, sizeof(err_)),
             err));
     }
-    bool fetchUnwritten(
-        int which, int firstComp, int nComp, std::string &err) {
+    bool fetchUnwritten(int which, int firstComp, int nComp, std::string &err) {
         return (check(
             api_->fetchUnwritten(
                 dev_, which, firstComp, nComp, err_, sizeof(err_)),
@@ -372,8 +377,8 @@ class CApiBackend : public Backend {
         const void *params, size_t paramBytes, size_t outBytes,
         std::string &err) {
         if (api_->conservationBegin == nullptr)
-            return (Backend::conservationBegin(
-                params, paramBytes, outBytes, err));
+            return (
+                Backend::conservationBegin(params, paramBytes, outBytes, err));
         return (check(
             api_->conservationBegin(
                 dev_, params, paramBytes, outBytes, err_, sizeof(err_)),
@@ -396,10 +401,11 @@ class CApiBackend : public Backend {
         err.clear();
         if (api_->fetchCells == nullptr) return (false);
         void *g = nullptr;
-        if (!check(api_->fetchCells(dev_, which, cells.data(),
-                                    static_cast<int>(cells.size()), &g, err_,
-                                    sizeof(err_)),
-                   err))
+        if (!check(
+                api_->fetchCells(
+                    dev_, which, cells.data(), static_cast<int>(cells.size()),
+                    &g, err_, sizeof(err_)),
+                err))
             return (false);
         out = g;
         return (true);
@@ -495,14 +501,13 @@ DeviceHydro::DeviceHydro(
             (which == 2 ? music_metal_api() : music_cuda_api());
         if (api == nullptr) {
             music_message << "gpu_backend = " << which << ": this MUSIC was "
-                          << "built without "
-                          << (which == 2 ? "Metal" : "CUDA")
+                          << "built without " << (which == 2 ? "Metal" : "CUDA")
                           << "; the CPU code runs instead";
             music_message.flush("warning");
             return;
         }
-        music_device::CApiBackend *b = new music_device::CApiBackend(
-            api, (float_ ? 4 : 8), err);
+        music_device::CApiBackend *b =
+            new music_device::CApiBackend(api, (float_ ? 4 : 8), err);
         if (!b->ok()) {
             delete b;
             fail("cannot start the GPU backend: " + err);
@@ -518,9 +523,9 @@ DeviceHydro::DeviceHydro(
                   << (viscous_ ? "viscous, " : "ideal, ")
                   << (float_ ? "float" : "double")
                   << (storeQ_ ? ", stored tau T^{tau mu}" : "")
-                  << (strings_ ? ", strings source on the device"
-                               : (source_ ? ", source terms from the host"
-                                          : ""));
+                  << (strings_
+                          ? ", strings source on the device"
+                          : (source_ ? ", source terms from the host" : ""));
     if (DATA.vacuumSkipEnergy > 0.)
         music_message << ", skipping the cells below " << DATA.vacuumSkipEnergy
                       << " GeV/fm^3";
@@ -547,8 +552,8 @@ DeviceHydro::~DeviceHydro() {
                   << diagSeconds_ << " s for the conservation sums ("
                   << nConsAhead_ << " computed right after their step)";
     if (nCoarsenChecks_ > 0)
-        music_message << ", " << coarsenSeconds_ << " s for "
-                      << nCoarsenChecks_ << " coarsening checks";
+        music_message << ", " << coarsenSeconds_ << " s for " << nCoarsenChecks_
+                      << " coarsening checks";
     if (nEdgeChecks_ > 0)
         music_message << ", " << edgeSeconds_ << " s for " << nEdgeChecks_
                       << " grid-edge checks";
@@ -561,8 +566,7 @@ DeviceHydro::~DeviceHydro() {
 
 std::string DeviceHydro::unsupportedReason() const {
     const int id = eos_.get_eos_id();
-    if (!(id == 0 || id == 9 || id == 91 || (id >= 10 && id <= 14)
-          || id == 20))
+    if (!(id == 0 || id == 9 || id == 91 || (id >= 10 && id <= 14) || id == 20))
         return ("EoS " + std::to_string(id) + " is not on the device yet");
     if (!DATA.viscosity_flag) return ("");
     if (DATA.T_dependent_shear_to_s == 23 || DATA.T_dependent_bulk_to_s == 23)
@@ -630,7 +634,8 @@ void fillEos(
         d.f4Size = static_cast<int>(size);
         d.f4NTables = static_cast<int>(nTab);
         const size_t floatBytes = nTab * size * sizeof(float);
-        const size_t floatReals = (floatBytes + sizeof(Real) - 1) / sizeof(Real);
+        const size_t floatReals =
+            (floatBytes + sizeof(Real) - 1) / sizeof(Real);
         tableOut.assign((t5.size() + floatReals) * sizeof(Real), 0);
         Real *out = reinterpret_cast<Real *>(tableOut.data());
         for (size_t k = 0; k < t5.size(); k++) out[k] = Real(t5[k]);
@@ -648,7 +653,8 @@ void fillEos(
         {
             auto okDivisor = [](double x) {
                 const float f = static_cast<float>(x);
-                return (std::isnormal(f) && std::fabs(f) < 8.507059173023462e37f);
+                return (
+                    std::isnormal(f) && std::fabs(f) < 8.507059173023462e37f);
             };
             const double pi = 3.14159265358979323846;
             const double TLo = std::max<double>(
@@ -660,14 +666,14 @@ void fillEos(
                       && okDivisor(TLo * TLo)
                       && okDivisor(19. * pi * pi * TLo * TLo * TLo)
                       && okDivisor(19. * pi * pi * THi * THi * THi);
-            for (size_t k = 0; ok && k < t5.size(); k++)
-                ok = okDivisor(t5[k]);
+            for (size_t k = 0; ok && k < t5.size(); k++) ok = okDivisor(t5[k]);
             const float *tf = reinterpret_cast<const float *>(f);
             for (size_t k = 0; ok && k < nTab * size; k++)
                 ok = std::isfinite(tf[k]);
             if (!ok) {
-                err = "the 4D EoS grid or tables are outside the range of "
-                      "the device division";
+                err =
+                    "the 4D EoS grid or tables are outside the range of "
+                    "the device division";
                 return;
             }
         }
@@ -697,8 +703,8 @@ void fillEos(
         // the thermal tables also for ideal hydro: the T of the grid maxima
         if (d.type == 1) {
             // EOS_hotQCD::get_temperature: T^5 on the e grid of table 0
-            d.tOffset = static_cast<int>(
-                table.size() + b.temperature_tb.offset(0));
+            d.tOffset =
+                static_cast<int>(table.size() + b.temperature_tb.offset(0));
             const double *t = b.temperature_tb.data();
             table.insert(table.end(), t, t + b.temperature_tb.size());
         } else {
@@ -794,9 +800,9 @@ void DeviceHydro::coarseningSums(double eThreshold, double sums[6]) {
         sums[5] += rows[r + 5];
     }
     nCoarsenChecks_++;
-    coarsenSeconds_ += std::chrono::duration<double>(
-                           std::chrono::steady_clock::now() - t0)
-                           .count();
+    coarsenSeconds_ +=
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - t0)
+            .count();
 }
 
 template <typename Real>
@@ -833,9 +839,9 @@ std::array<double, 4> DeviceHydro::edgeMaxE(
         reduceEdgeMaxima(out, maxima);
     }
     nEdgeChecks_++;
-    edgeSeconds_ += std::chrono::duration<double>(
-                        std::chrono::steady_clock::now() - t0)
-                        .count();
+    edgeSeconds_ +=
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - t0)
+            .count();
     return maxima;
 }
 
@@ -872,8 +878,8 @@ void DeviceHydro::fillParams(
     }
     P.coshDeta = Real(coshDeta);
     P.sinhDeta = Real(sinhDeta);
-    P.nComp = (viscous_ ? int(music_device::kNCompVisc)
-                        : int(music_device::kNComp));
+    P.nComp =
+        (viscous_ ? int(music_device::kNCompVisc) : int(music_device::kNComp));
     if (viscous_) fillViscParams(P);
     P.hasSource = (hasSource ? 1 : 0);
     P.stringSource = (hasSource && strings_ != nullptr ? 1 : 0);
@@ -1017,10 +1023,10 @@ void DeviceHydro::downloadT(
             int r[4] = {0, 0, 0, 0};
             const int nr = keep(iy, ieta, r);
             for (int k = 0; k < nr; k++)
-            for (int ix = r[2 * k]; ix < r[2 * k + 1]; ix++) {
-                const int i = ix + nx_ * (iy + ny_ * ieta);
-                storeCell(arena, arena.getFieldIdx(ix, iy, ieta), s, n, i);
-            }
+                for (int ix = r[2 * k]; ix < r[2 * k + 1]; ix++) {
+                    const int i = ix + nx_ * (iy + ny_ * ieta);
+                    storeCell(arena, arena.getFieldIdx(ix, iy, ieta), s, n, i);
+                }
         }
 }
 
@@ -1139,8 +1145,7 @@ void DeviceHydro::downloadCells(
     Fields &arena, int which, const Keep &keep, bool during) {
     std::string err;
     const int nComp =
-        (viscous_ ? int(music_device::kNCompVisc)
-                  : int(music_device::kNComp));
+        (viscous_ ? int(music_device::kNCompVisc) : int(music_device::kNComp));
     // the listed cells only, where the backend can gather them (CUDA:
     // the diagnostics read about a tenth of the slice). During a step
     // (slice 1 only, as for fetchUnwritten) the backend gathers without
@@ -1170,11 +1175,11 @@ void DeviceHydro::downloadCells(
                : !backend_->fetch(which, 0, nComp, err))
         fail(err);
     if (float_) {
-        downloadT(arena, static_cast<const float *>(backend_->state(which)),
-                  keep);
+        downloadT(
+            arena, static_cast<const float *>(backend_->state(which)), keep);
     } else {
-        downloadT(arena, static_cast<const double *>(backend_->state(which)),
-                  keep);
+        downloadT(
+            arena, static_cast<const double *>(backend_->state(which)), keep);
     }
 }
 
@@ -1195,9 +1200,9 @@ void DeviceHydro::syncHost(Fields &curr, Fields &prev) {
     prev.updateGhosts();
     hostCurrent_ = true;
     nFullSyncs_++;
-    downloadSeconds_ += std::chrono::duration<double>(
-                            std::chrono::steady_clock::now() - t0)
-                            .count();
+    downloadSeconds_ +=
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - t0)
+            .count();
 }
 
 int DeviceHydro::currentSlice(
@@ -1218,18 +1223,21 @@ void DeviceHydro::syncEtaWindow(Fields &curr, double etaMin, double etaMax) {
     // the eta of the Cell_info diagnostics
     const bool boostInvariant = DATA.boost_invariant;
     const int nx = nx_;
-    downloadCells(curr, which, [&](int, int ieta, int *r) {
-        double eta = 0.0;
-        if (!boostInvariant) {
-            eta = DATA.etaAt(ieta);
-        }
-        r[1] = nx;
-        return (eta < etaMax && eta > etaMin ? 1 : 0);
-    }, during);
+    downloadCells(
+        curr, which,
+        [&](int, int ieta, int *r) {
+            double eta = 0.0;
+            if (!boostInvariant) {
+                eta = DATA.etaAt(ieta);
+            }
+            r[1] = nx;
+            return (eta < etaMax && eta > etaMin ? 1 : 0);
+        },
+        during);
     nPartialSyncs_++;
-    downloadSeconds_ += std::chrono::duration<double>(
-                            std::chrono::steady_clock::now() - t0)
-                            .count();
+    downloadSeconds_ +=
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - t0)
+            .count();
 }
 
 void DeviceHydro::syncShell(
@@ -1254,9 +1262,9 @@ void DeviceHydro::syncShell(
     downloadCells(curr, 0, keep);
     if (prev != nullptr) downloadCells(*prev, 1, keep);
     nPartialSyncs_++;
-    downloadSeconds_ += std::chrono::duration<double>(
-                            std::chrono::steady_clock::now() - t0)
-                            .count();
+    downloadSeconds_ +=
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - t0)
+            .count();
 }
 
 //! the cells of the outflow faces from the device slice s (see
@@ -1279,8 +1287,8 @@ struct FaceCells {
 
 template <typename Get>
 static void gatherOutflow(
-    const Get &s, const Fields &arena, bool viscous, bool hostStatic,
-    int nx, int ny, int neta, std::vector<double> &out) {
+    const Get &s, const Fields &arena, bool viscous, bool hostStatic, int nx,
+    int ny, int neta, std::vector<double> &out) {
     const int nFaces = Cell_info::outflowFaceCount(nx, ny, neta);
     const int nv = Cell_info::kOutflowVals;
     out.resize(static_cast<size_t>(nv) * nFaces);
@@ -1323,14 +1331,15 @@ const std::vector<double> &DeviceHydro::outflowFaces(
         if (&arena != (pending_ ? pendingPrev_ : lastPrev_))
             fail("outflowFaces: not the previous slice");
         if (pending_ && !outflowValid_[1])
-            fail("outflowFaces: the previous slice is being written by the "
-                 "step");
+            fail(
+                "outflowFaces: the previous slice is being written by the "
+                "step");
     }
     if (outflowValid_[which]) return (outflow_[which]);
     const auto t0 = std::chrono::steady_clock::now();
     std::string err;
-    const int nComp = (viscous_ ? int(music_device::kNCompVisc)
-                                : int(music_device::kNComp));
+    const int nComp =
+        (viscous_ ? int(music_device::kNCompVisc) : int(music_device::kNComp));
     const bool hostStatic = outflowStatic_[which];
     // the cells of the faces only, where the backend can gather them (CUDA:
     // a few percent of the slice instead of all of it over PCIe)
@@ -1352,12 +1361,12 @@ const std::vector<double> &DeviceHydro::outflowFaces(
     if (backend_->fetchCells(slice, outflowCells_, g, err)) {
         const size_t nf = static_cast<size_t>(nFaces);
         if (float_) {
-            gatherOutflow(FaceCells<float>{static_cast<const float *>(g), nf},
-                          arena, viscous_, hostStatic, nx_, ny_, neta_,
-                          outflow_[which]);
+            gatherOutflow(
+                FaceCells<float> {static_cast<const float *>(g), nf}, arena,
+                viscous_, hostStatic, nx_, ny_, neta_, outflow_[which]);
         } else {
             gatherOutflow(
-                FaceCells<double>{static_cast<const double *>(g), nf}, arena,
+                FaceCells<double> {static_cast<const double *>(g), nf}, arena,
                 viscous_, hostStatic, nx_, ny_, neta_, outflow_[which]);
         }
     } else {
@@ -1368,24 +1377,22 @@ const std::vector<double> &DeviceHydro::outflowFaces(
         const size_t n = static_cast<size_t>(nx_) * ny_ * neta_;
         if (float_) {
             gatherOutflow(
-                SliceCells<float>{
+                SliceCells<float> {
                     static_cast<const float *>(backend_->state(slice)), n},
-                arena, viscous_, hostStatic, nx_, ny_, neta_,
-                outflow_[which]);
+                arena, viscous_, hostStatic, nx_, ny_, neta_, outflow_[which]);
         } else {
             gatherOutflow(
-                SliceCells<double>{
+                SliceCells<double> {
                     static_cast<const double *>(backend_->state(slice)), n},
-                arena, viscous_, hostStatic, nx_, ny_, neta_,
-                outflow_[which]);
+                arena, viscous_, hostStatic, nx_, ny_, neta_, outflow_[which]);
         }
     }
     outflowValid_[which] = true;
     outflowStatic_[which] = true;
     nPartialSyncs_++;
-    downloadSeconds_ += std::chrono::duration<double>(
-                            std::chrono::steady_clock::now() - t0)
-                            .count();
+    downloadSeconds_ +=
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - t0)
+            .count();
     return (outflow_[which]);
 }
 
@@ -1413,9 +1420,9 @@ void DeviceHydro::conservationRows(double tau, std::vector<double> &rows) {
                 fail(err);
         }
         nConsAhead_++;
-        diagSeconds_ += std::chrono::duration<double>(
-                            std::chrono::steady_clock::now() - t0)
-                            .count();
+        diagSeconds_ +=
+            std::chrono::duration<double>(std::chrono::steady_clock::now() - t0)
+                .count();
         return;
     }
     consAheadValid_ = false;
@@ -1434,9 +1441,9 @@ void DeviceHydro::conservationRows(double tau, std::vector<double> &rows) {
                 rows.size() * sizeof(double), err))
             fail(err);
     }
-    diagSeconds_ += std::chrono::duration<double>(
-                        std::chrono::steady_clock::now() - t0)
-                        .count();
+    diagSeconds_ +=
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - t0)
+            .count();
 }
 
 template <typename Real>
@@ -1459,8 +1466,9 @@ void DeviceHydro::packStrings(
         bool in[4];
         bool any = false;
         for (int l = 0; l < 4; l++) {
-            in[l] = (cursor[l] < lists[l]->size()
-                     && (*lists[l])[cursor[l]].get() == it.get());
+            in[l] =
+                (cursor[l] < lists[l]->size()
+                 && (*lists[l])[cursor[l]].get() == it.get());
             if (in[l]) cursor[l]++;
             any = any || in[l];
         }
@@ -1658,8 +1666,7 @@ void DeviceHydro::syncCurrentDuringStep(Fields &curr) {
     // after beginStep the slice of tau_n is the backend's previous one
     std::string err;
     const int nComp =
-        (viscous_ ? int(music_device::kNCompVisc)
-                  : int(music_device::kNComp));
+        (viscous_ ? int(music_device::kNCompVisc) : int(music_device::kNComp));
     if (!backend_->fetchUnwritten(1, 0, nComp, err)) fail(err);
     if (float_) {
         downloadT(curr, static_cast<const float *>(backend_->state(1)), all);
@@ -1668,9 +1675,9 @@ void DeviceHydro::syncCurrentDuringStep(Fields &curr) {
     }
     curr.updateGhosts();
     nOverlapSyncs_++;
-    downloadSeconds_ += std::chrono::duration<double>(
-                            std::chrono::steady_clock::now() - t0)
-                            .count();
+    downloadSeconds_ +=
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - t0)
+            .count();
 }
 
 void DeviceHydro::energyDuringStep(Fields &dst) {
@@ -1791,8 +1798,9 @@ void DeviceHydro::advanceStep(
     double tau, Fields *&fpPrev, Fields *&fpCurr, Fields *&fpNext) {
     if (!pending_) {
         beginStep(tau, fpPrev, fpCurr);
-    } else if (std::abs(tau - pendingTau_) > 1e-12 || fpCurr != pendingCurr_
-               || fpPrev != pendingPrev_) {
+    } else if (
+        std::abs(tau - pendingTau_) > 1e-12 || fpCurr != pendingCurr_
+        || fpPrev != pendingPrev_) {
         fail("advanceStep: not the step beginStep started");
     }
     const auto t0 = std::chrono::steady_clock::now();
@@ -1801,13 +1809,14 @@ void DeviceHydro::advanceStep(
     if (!backend_->finish(f, err)) fail(err);
     flags |= f;
     pending_ = false;
-    stepSeconds_ += std::chrono::duration<double>(
-                        std::chrono::steady_clock::now() - t0)
-                        .count();
+    stepSeconds_ +=
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - t0)
+            .count();
     if (flags & music_device::kFlagSourceNan) fail("qi_source is nan");
     if (flags & music_device::kFatalFlags) {
-        fail("MaxSpeed: the signal speed of a KT face is out of range "
-             "(where the CPU code exits)");
+        fail(
+            "MaxSpeed: the signal speed of a KT face is out of range "
+            "(where the CPU code exits)");
     }
     if (DATA.echo_level > 5 && (flags & ~music_device::kFatalFlags)) {
         music_message << "device step flags: " << flags
@@ -1840,9 +1849,9 @@ void DeviceHydro::beginStep(double tau, Fields *fpPrev, Fields *fpCurr) {
     if (!valid_ || fpCurr != lastCurr_ || (viscous_ && fpPrev != lastPrev_)
         || fpCurr->nX() != nx_ || fpCurr->nY() != ny_
         || fpCurr->nEta() != neta_) {
-        if (viscous_ && (fpPrev->nX() != fpCurr->nX()
-                         || fpPrev->nY() != fpCurr->nY()
-                         || fpPrev->nEta() != fpCurr->nEta())) {
+        if (viscous_
+            && (fpPrev->nX() != fpCurr->nX() || fpPrev->nY() != fpCurr->nY()
+                || fpPrev->nEta() != fpCurr->nEta())) {
             fail("the previous and current slices differ in size");
         }
         // the host Fields must hold the last step: Evolve fills them
@@ -1871,9 +1880,9 @@ void DeviceHydro::beginStep(double tau, Fields *fpPrev, Fields *fpCurr) {
         if (stringSource
             && !backend_->setStrings(packed.data(), packed.size(), err))
             fail(err);
-        sourceSeconds += std::chrono::duration<double>(
-                             std::chrono::steady_clock::now() - s0)
-                             .count();
+        sourceSeconds +=
+            std::chrono::duration<double>(std::chrono::steady_clock::now() - s0)
+                .count();
     }
     for (int rk = 0; rk < 2; rk++) {
         // the sources at tau_rk from the u of the stage's slice: tau_n, then
@@ -1893,8 +1902,7 @@ void DeviceHydro::beginStep(double tau, Fields *fpPrev, Fields *fpCurr) {
                     static_cast<const float *>(backend_->state(which)), tauRk);
             } else {
                 hasSource = computeSource(
-                    static_cast<const double *>(backend_->state(which)),
-                    tauRk);
+                    static_cast<const double *>(backend_->state(which)), tauRk);
             }
             if (hasSource && !backend_->uploadSource(err)) fail(err);
             sourceSeconds += std::chrono::duration<double>(

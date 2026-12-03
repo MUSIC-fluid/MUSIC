@@ -46,8 +46,9 @@ void TransportCoeffs::check_denominators() const {
     if (bulk_T_ == 2 && !(DATA.bulk_2_width_in_GeV > 0.))
         fail("bulk_2_width_in_GeV must be > 0");
     if (bulk_T_ == 3
-        && !(DATA.bulk_3_width_in_GeV > 0.
-             && std::abs(DATA.bulk_3_lambda_asymm) < 1.))
+        && !(
+            DATA.bulk_3_width_in_GeV > 0.
+            && std::abs(DATA.bulk_3_lambda_asymm) < 1.))
         fail("bulk_3 needs width_in_GeV > 0 and |lambda_asymm| < 1");
     if (bulk_T_ == 10
         && !(DATA.bulk_10_width_low > 0. && DATA.bulk_10_width_high > 0.))

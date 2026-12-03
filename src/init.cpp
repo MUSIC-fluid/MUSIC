@@ -1033,7 +1033,8 @@ void Init::regulationResummedTransCoeff(Cell_small &grid_pt) {
 
     // e + P >= 0; the max keeps the guard positive for any input
     double Rshear = sqrt(pisize) / (std::max(e_local + p_local, 0.) + 1e-16);
-    double Rbulk = std::abs(pi_local) / (std::max(e_local + p_local, 0.) + 1e-16);
+    double Rbulk =
+        std::abs(pi_local) / (std::max(e_local + p_local, 0.) + 1e-16);
     double r_combined = 1.5 * (Rshear + Rbulk) + 1e-16;
     double renorm = std::min(1., DATA.preEqVisFactor / r_combined);
     for (int mu = 0; mu < 10; mu++) {

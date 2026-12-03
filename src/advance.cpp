@@ -114,8 +114,7 @@ long long Advance::markVacuum(const Fields &arena, const double tau_rk) {
                     const double q0 =
                         sourceCache_[ix + nx * (iy + ny * ieta)][0];
                     vacuum_[idx] =
-                        (arena.e_[idx] + std::abs(q0) / tau_rk * dtau
-                                 < eVacuum
+                        (arena.e_[idx] + std::abs(q0) / tau_rk * dtau < eVacuum
                              ? 1
                              : 0);
                 }
@@ -137,14 +136,18 @@ long long Advance::markVacuum(const Fields &arena, const double tau_rk) {
                      || (seta && (ieta == 0 || ieta == neta - 1)));
                 bool all = (!atEdge && vacuum_[idx] == 1);
                 for (int k = 1; k <= 2 && all; k++) {
-                    all = (vacuum_[arena.getFieldIdxHalo(ix + k * sx, iy, ieta)]
-                           && vacuum_[arena.getFieldIdxHalo(ix - k * sx, iy, ieta)]
-                           && vacuum_[arena.getFieldIdxHalo(ix, iy + k * sy, ieta)]
-                           && vacuum_[arena.getFieldIdxHalo(ix, iy - k * sy, ieta)]
-                           && vacuum_[arena.getFieldIdxHalo(
-                               ix, iy, ieta + k * seta)]
-                           && vacuum_[arena.getFieldIdxHalo(
-                               ix, iy, ieta - k * seta)]);
+                    all =
+                        (vacuum_[arena.getFieldIdxHalo(ix + k * sx, iy, ieta)]
+                         && vacuum_[arena.getFieldIdxHalo(
+                             ix - k * sx, iy, ieta)]
+                         && vacuum_[arena.getFieldIdxHalo(
+                             ix, iy + k * sy, ieta)]
+                         && vacuum_[arena.getFieldIdxHalo(
+                             ix, iy - k * sy, ieta)]
+                         && vacuum_[arena.getFieldIdxHalo(
+                             ix, iy, ieta + k * seta)]
+                         && vacuum_[arena.getFieldIdxHalo(
+                             ix, iy, ieta - k * seta)]);
                 }
                 if (all) {
                     frozen_[idx] = 1;
@@ -200,8 +203,8 @@ void Advance::AdvanceIt(
     const bool skipVacuum = (DATA.vacuumSkipEnergy > 0.);
     const bool sourceStage =
         (flag_add_hydro_source
-         && tauStage <= hydro_source_terms_ptr->get_source_tau_end()
-                            + DATA.delta_tau
+         && tauStage
+                <= hydro_source_terms_ptr->get_source_tau_end() + DATA.delta_tau
          && hydro_source_terms_ptr->is_active_at(tauStage));
     sourceCacheValid_ = false;
     if (skipVacuum && sourceStage) {
@@ -515,10 +518,10 @@ void Advance::computeMuBOverT(
         const double rhob = arena.rhob_[idx];
         const double rhoq = arena.rhoq_[idx];
         const double rhos = arena.rhos_[idx];
-        alpha[idx] = (eos.get_muB(e, rhob, rhoq, rhos)
-                      / std::max(
-                          eos.get_temperature(e, rhob, rhoq, rhos),
-                          Util::small_eps));
+        alpha[idx] =
+            (eos.get_muB(e, rhob, rhoq, rhos)
+             / std::max(
+                 eos.get_temperature(e, rhob, rhoq, rhos), Util::small_eps));
     }
 }
 
@@ -880,7 +883,8 @@ void Advance::QuestRevertResummedTransCoeff(Cell_small &grid_pt) {
 
     // e + P >= 0; the max keeps the guard positive for any input
     double Rshear = sqrt(pisize) / (std::max(e_local + p_local, 0.) + 1e-16);
-    double Rbulk = std::abs(pi_local) / (std::max(e_local + p_local, 0.) + 1e-16);
+    double Rbulk =
+        std::abs(pi_local) / (std::max(e_local + p_local, 0.) + 1e-16);
     double r_combined = 1.5 * (Rshear + Rbulk) + 1e-16;
     double renorm = std::min(1., (1. - 1e-6) / r_combined);
     for (int mu = 0; mu < 10; mu++) {
@@ -929,8 +933,8 @@ void Advance::QuestRevert(
     double p_local = eos.get_pressure(e_local, rhob, rhoq, rhos);
     // eq_size and factor are >= 0 and vanish only at e = 0 (or a strength
     // of 0); the floors then give rho = inf instead of 0 / 0 or x / 0
-    double eq_size = std::max(
-        e_local * e_local + 3. * p_local * p_local, Util::tiny_normal);
+    double eq_size =
+        std::max(e_local * e_local + 3. * p_local * p_local, Util::tiny_normal);
     factor = std::max(factor, Util::tiny_normal);
     factor_bulk = factor;
 
@@ -1485,8 +1489,7 @@ void Advance::solveEigenvaluesWmunu(Cell_small &grid_pt) {
         const double sq = sqrt(q);
         // q * sq underflows to 0 only for (numerically) equal roots
         const double qsq = q * sq;
-        const double c =
-            (qsq > 0. ? std::max(-1., std::min(1., r / qsq)) : 0.);
+        const double c = (qsq > 0. ? std::max(-1., std::min(1., r / qsq)) : 0.);
         const double phi = acos(c) / 3.;
         const double twoPiOver3 = 2.0943951023931954923;
         roots[0] = m + 2. * sq * cos(phi);

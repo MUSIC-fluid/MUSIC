@@ -32,10 +32,10 @@ struct EosDesc {
     Real nbBounds[kMaxEosTables];
     Real nbSpacing[kMaxEosTables];
     // the thermal variables of the viscous update (eosThermal)
-    int tOffset;          // type 1: T^5 on the e grid of table 0
+    int tOffset;           // type 1: T^5 on the e grid of table 0
     int xOffset, xLength;  // type 0: mu_B / T on a grid in rho
-    Real coeffA, coeffB;  // type 0: P = T^4 D(x), D = a + b (...)
-    Real rCap, xMax;      // type 0: n_B / e^{3/4} at the cap, the cap
+    Real coeffA, coeffB;   // type 0: P = T^4 D(x), D = a + b (...)
+    Real rCap, xMax;       // type 0: n_B / e^{3/4} at the cap, the cap
     // type 2 (NEOS), thermal variables: the T^5, mu_B, mu_S, mu_Q tables
     // (laid out as the pressure table, -1 if absent) and the n_B edge of
     // each e column (EOS_base::nb_edge, the tables one after the other)
@@ -59,8 +59,8 @@ struct EosGrad {
 //! table[t][inb][ie]
 template <typename Real>
 MD_FN Real eosTab(
-    MD_CONST const EosDesc<Real> &d, MD_GLOBAL const Real *tab, int t,
-    int inb, int ie) {
+    MD_CONST const EosDesc<Real> &d, MD_GLOBAL const Real *tab, int t, int inb,
+    int ie) {
     return tab[d.offset[t] + inb * d.eLength[t] + ie];
 }
 
@@ -127,8 +127,8 @@ MD_FN Real eosNextTableAtNb(
 
 template <typename Real>
 MD_FN Real eosInterp2D(
-    MD_CONST const EosDesc<Real> &d, MD_GLOBAL const Real *tab, Real e,
-    Real nb, int t) {
+    MD_CONST const EosDesc<Real> &d, MD_GLOBAL const Real *tab, Real e, Real nb,
+    int t) {
     const Real e0 = d.eBounds[t];
     const Real nb0 = d.nbBounds[t];
     const Real de = d.eSpacing[t];
@@ -155,15 +155,15 @@ MD_FN Real eosInterp2D(
     }
     const Real temp2 = eosTab(d, tab, t, idx_nb, idx_e + 1);
     const Real temp3 = eosTab(d, tab, t, idx_nb + 1, idx_e + 1);
-    return ((temp1 * (Real(1) - frac_e) + temp2 * frac_e) * (Real(1) - frac_rhob)
-            + (temp3 * frac_e + temp4 * (Real(1) - frac_e)) * frac_rhob);
+    return (
+        (temp1 * (Real(1) - frac_e) + temp2 * frac_e) * (Real(1) - frac_rhob)
+        + (temp3 * frac_e + temp4 * (Real(1) - frac_e)) * frac_rhob);
 }
 
 template <typename Real>
 MD_FN void eosInterp2DGrad(
-    MD_CONST const EosDesc<Real> &d, MD_GLOBAL const Real *tab, Real e,
-    Real nb, int t, MD_THREAD Real &p, MD_THREAD Real &dpde,
-    MD_THREAD Real &dpdrhob) {
+    MD_CONST const EosDesc<Real> &d, MD_GLOBAL const Real *tab, Real e, Real nb,
+    int t, MD_THREAD Real &p, MD_THREAD Real &dpde, MD_THREAD Real &dpdrhob) {
     const Real e0 = d.eBounds[t];
     const Real nb0 = d.nbBounds[t];
     const Real de = d.eSpacing[t];
@@ -190,11 +190,11 @@ MD_FN void eosInterp2DGrad(
         const Real dnb_next = d.nbSpacing[next];
         int i = int((nb - d.nbBounds[next]) / dnb_next);
         i = dmax(0, dmin(d.nbLength[next] - 2, i));
-        const Real dnextdnb = (fRaw < Real(0) || fRaw > Real(1))
-                                  ? Real(0)
-                                  : (eosTab(d, tab, next, i + 1, 0)
-                                     - eosTab(d, tab, next, i, 0))
-                                        / dnb_next;
+        const Real dnextdnb =
+            (fRaw < Real(0) || fRaw > Real(1))
+                ? Real(0)
+                : (eosTab(d, tab, next, i + 1, 0) - eosTab(d, tab, next, i, 0))
+                      / dnb_next;
         const Real curr = temp1 * (Real(1) - frac_rhob) + temp4 * frac_rhob;
         const Real dcurrdnb = nbClamped ? Real(0) : (temp4 - temp1) / dnb;
         p = curr * (Real(1) - frac_e) + nextVal * frac_e;
@@ -237,21 +237,23 @@ MD_FN Real eosInterp1DAt(
 template <typename Real>
 MD_FN Real idealD(MD_CONST const EosDesc<Real> &d, Real x) {
     const Real x2 = x * x;
-    return (d.coeffA
-            + d.coeffB
-                  * (x2 / Real(54.)
-                     + x2 * x2
-                           / (Real(972.) * Real(3.14159265358979323846)
-                              * Real(3.14159265358979323846))));
+    return (
+        d.coeffA
+        + d.coeffB
+              * (x2 / Real(54.)
+                 + x2 * x2
+                       / (Real(972.) * Real(3.14159265358979323846)
+                          * Real(3.14159265358979323846))));
 }
 
 template <typename Real>
 MD_FN Real idealN(MD_CONST const EosDesc<Real> &d, Real x) {
-    return (d.coeffB
-            * (x / Real(27.)
-               + x * x * x
-                     / (Real(243.) * Real(3.14159265358979323846)
-                        * Real(3.14159265358979323846))));
+    return (
+        d.coeffB
+        * (x / Real(27.)
+           + x * x * x
+                 / (Real(243.) * Real(3.14159265358979323846)
+                    * Real(3.14159265358979323846))));
 }
 
 template <typename Real>
@@ -266,11 +268,12 @@ MD_FN Real idealTofEX(MD_CONST const EosDesc<Real> &d, Real e, Real x) {
 
 template <typename Real>
 MD_FN Real idealDN(MD_CONST const EosDesc<Real> &d, Real x) {
-    return (d.coeffB
-            * (Real(1.) / Real(27.)
-               + x * x
-                     / (Real(81.) * Real(3.14159265358979323846)
-                        * Real(3.14159265358979323846))));
+    return (
+        d.coeffB
+        * (Real(1.) / Real(27.)
+           + x * x
+                 / (Real(81.) * Real(3.14159265358979323846)
+                    * Real(3.14159265358979323846))));
 }
 
 //! EOS_idealgas::x_of_rho
@@ -318,12 +321,11 @@ MD_FN Real idealMuBOverT(
     const Real b = d.coeffB;
     for (int iter = 0; iter < 8; iter++) {
         const Real N = idealN(d, x), D = idealD(d, x);
-        const Real dN =
-            b
-            * (Real(1.) / Real(27.)
-               + x * x
-                     / (Real(81.) * Real(3.14159265358979323846)
-                        * Real(3.14159265358979323846)));
+        const Real dN = b
+                        * (Real(1.) / Real(27.)
+                           + x * x
+                                 / (Real(81.) * Real(3.14159265358979323846)
+                                    * Real(3.14159265358979323846)));
         const Real N3 = N * N * N, D2 = D * D;
         // EOS_idealgas::get_muB_over_T: a slope <= 0, the robust solve
         const Real slope = Real(4.) * N3 * dN - Real(3.) * C * D2 * N;
@@ -336,7 +338,6 @@ MD_FN Real idealMuBOverT(
     }
     return (idealXofRho(d, rho, xt[i] * (Real(1.) - f) + xt[i + 1] * f));
 }
-
 
 // ----- EOS_4D: quadrilinear tables in (Ttilde, mu-tilde_{B,Q,S}) ------------
 // Every operation as in eos_4D.cpp: float where the host computes in float,
@@ -363,8 +364,8 @@ MD_FN void eos4DTilde(
     // the divisions (device_defs.h): mdDivF for finite densities over a
     // normal Ttilde^2, mdDiv otherwise
     if (Tsq_div >= Real(1.1754943508222875e-38)
-        && Tsq_div < Real(8.507059173023462e37)
-        && isfinite(rhob) && isfinite(rhoq) && isfinite(rhos)) {
+        && Tsq_div < Real(8.507059173023462e37) && isfinite(rhob)
+        && isfinite(rhoq) && isfinite(rhos)) {
         mubtilde = mdDivF(Real(5) * rhob - rhoq + Real(2) * rhos, Tsq_div);
         muqtilde = mdDivF(-rhob + Real(2) * rhoq - rhos, Tsq_div);
         mustilde = mdDivF(Real(2) * rhob - rhoq + Real(2) * rhos, Tsq_div);
@@ -395,20 +396,20 @@ MD_FN float eos4DDilute(
 struct Eos4DCell {
     int iT;
     int base;
-    float w0000, w1111, w1000, w0100, w0010, w0001, w1001, w0101, w0011,
-        w1100, w1010, w0110, w0111, w1011, w1101, w1110;
+    float w0000, w1111, w1000, w0100, w0010, w0001, w1001, w0101, w0011, w1100,
+        w1010, w0110, w0111, w1011, w1101, w1110;
 };
 
 //! EOS_4D::FourDSetup
 template <typename Real>
-MD_FN Eos4DCell eos4DSetup(
-    MD_CONST const EosDesc<Real> &d, MD_THREAD const float *TildeVar) {
+MD_FN Eos4DCell
+eos4DSetup(MD_CONST const EosDesc<Real> &d, MD_THREAD const float *TildeVar) {
     Eos4DCell c;
     // the grid spacings are checked at the upload; mdDivF needs finite
     // tilde variables
     Real Tfrac, mubfrac, muqfrac, musfrac;
-    if (isfinite(TildeVar[0]) && isfinite(TildeVar[1])
-        && isfinite(TildeVar[2]) && isfinite(TildeVar[3])) {
+    if (isfinite(TildeVar[0]) && isfinite(TildeVar[1]) && isfinite(TildeVar[2])
+        && isfinite(TildeVar[3])) {
         Tfrac = Real(mdDivF(TildeVar[0] - d.T04, d.dT4));
         mubfrac = Real(mdDivF(TildeVar[1] - d.mub04, d.dmub4));
         muqfrac = Real(mdDivF(TildeVar[2] - d.muq04, d.dmuq4));
@@ -622,17 +623,17 @@ MD_FN void eos4DEval(
     const Real T0sq = Real(TildeVar[0]) * Real(TildeVar[0]);
     const Real eLocal = Real(3.) * d.alphaNf4 * (T0sq * T0sq);
     ResArr[1] = float(
-        mdDivF(Real(3.0),
-               Real(19.0) * pi * pi * Real(T) * Real(T) * Real(T))
+        mdDivF(Real(3.0), Real(19.0) * pi * pi * Real(T) * Real(T) * Real(T))
             * Real(dXdTtilde)
-        - mdDiv(Real(0.5)
-                    * Real(TildeVar[1] * dXdmubtilde
-                           + TildeVar[2] * dXdmuqtilde
-                           + TildeVar[3] * dXdmustilde),
-                dmax(eLocal, tinyNormal<Real>())));
+        - mdDiv(
+            Real(0.5)
+                * Real(
+                    TildeVar[1] * dXdmubtilde + TildeVar[2] * dXdmuqtilde
+                    + TildeVar[3] * dXdmustilde),
+            dmax(eLocal, tinyNormal<Real>())));
     ResArr[2] = float(mdDivF(
         Real(5.0) * Real(dXdmubtilde) - Real(dXdmuqtilde)
-         + Real(2.0) * Real(dXdmustilde),
+            + Real(2.0) * Real(dXdmustilde),
         Real(T * T)));
     ResArr[3] = float(mdDivF(
         Real(-1.0) * Real(dXdmubtilde) + Real(2.0) * Real(dXdmuqtilde)
@@ -650,8 +651,7 @@ MD_FN void eos4DPressureGrad(
     MD_CONST const EosDesc<Real> &d, MD_GLOBAL const Real *tab, Real rhob,
     Real rhoq, Real rhos, MD_THREAD const float *TildeVar, float scale,
     MD_THREAD const Eos4DCell &c, MD_THREAD Real &p, MD_THREAD Real &dpde,
-    MD_THREAD Real &dpdrhob, MD_THREAD Real &dpdrhoq,
-    MD_THREAD Real &dpdrhos) {
+    MD_THREAD Real &dpdrhob, MD_THREAD Real &dpdrhoq, MD_THREAD Real &dpdrhos) {
     const Real smallEps = Real(1e-16);
     float ResArr[5] = {0.f, 0.f, 0.f, 0.f, 0.f};
     eos4DEval(d, tab, eos4DTable(d, tab, kEos4DP), TildeVar, c, ResArr, true);
@@ -662,7 +662,7 @@ MD_FN void eos4DPressureGrad(
         const Real pref = ResArr[0];
         const Real ndpdn = mdDiv(
             rhob * Real(ResArr[2]) + rhoq * Real(ResArr[3])
-             + rhos * Real(ResArr[4]),
+                + rhos * Real(ResArr[4]),
             s2);
         p = dmax(smallEps, pref * s2 * s2);
         dpde = mdDiv(pref - Real(0.5) * ndpdn, eref);
@@ -802,8 +802,9 @@ MD_FN Thermal<Real> eosThermal(
         const Real nEdge = eosRhobEdge(d, tab, e);
         const Real rhobT = (fabs(rhob) <= nEdge ? rhob : copysign(nEdge, rhob));
         const Real rhoQ = Real(0.4) * rhobT, rhoS = Real(0.);
-        Real entropy = ((e + t.p - t.muB * rhobT - muS * rhoS - muQ * rhoQ)
-                        / (dmax(t.T, Real(0.)) + smallEps));
+        Real entropy =
+            ((e + t.p - t.muB * rhobT - muS * rhoS - muQ * rhoQ)
+             / (dmax(t.T, Real(0.)) + smallEps));
         t.s = dmax(smallEps, entropy);
         return (t);
     }
@@ -818,9 +819,9 @@ MD_FN Thermal<Real> eosThermal(
             d, tab, rhob, rhoq, rhos, TildeVar, scale, c, t.p, t.dpde,
             t.dpdrhob, dpdrhoq, dpdrhos);
         const Real enthalpy = dmax(e + t.p, Real(0.)) + smallEps;
-        Real cs2 = t.dpde
-                   + (rhob * t.dpdrhob + rhoq * dpdrhoq + rhos * dpdrhos)
-                         / enthalpy;
+        Real cs2 =
+            t.dpde
+            + (rhob * t.dpdrhob + rhoq * dpdrhoq + rhos * dpdrhos) / enthalpy;
         t.cs2 = dmax(Real(0.01), dmin(Real(1.) / Real(3), cs2));
         float ResArr[5] = {0.f, 0.f, 0.f, 0.f, 0.f};
         eos4DEval(
@@ -857,8 +858,9 @@ MD_FN Thermal<Real> eosThermal(
     t.muB = Real(0.);
     const Real muS = Real(0.), muQ = Real(0.);
     const Real rhobT = rhob, rhoS = Real(0.), rhoQ = Real(0.4) * rhob;
-    Real entropy = ((e + t.p - t.muB * rhobT - muS * rhoS - muQ * rhoQ)
-                    / (dmax(t.T, Real(0.)) + smallEps));
+    Real entropy =
+        ((e + t.p - t.muB * rhobT - muS * rhoS - muQ * rhoQ)
+         / (dmax(t.T, Real(0.)) + smallEps));
     t.s = dmax(smallEps, entropy);
     return (t);
 }
@@ -980,10 +982,10 @@ MD_FN Real eosCs2(
     const Real de = dmax(Real(0.01), Real(0.01) * e);
     const Real eLeft = dmax(Real(1e-16), e - de);
     const Real eRight = e + de;
-    const Real pL = eosPressure<Real, EosType>(
-        d, tab, eLeft, rhob, Real(0.), Real(0.));
-    const Real pR = eosPressure<Real, EosType>(
-        d, tab, eRight, rhob, Real(0.), Real(0.));
+    const Real pL =
+        eosPressure<Real, EosType>(d, tab, eLeft, rhob, Real(0.), Real(0.));
+    const Real pR =
+        eosPressure<Real, EosType>(d, tab, eRight, rhob, Real(0.), Real(0.));
     const Real dpde = (pR - pL) / (eRight - eLeft);
     Real dpdrho = Real(0.);
     if (type == 2) {
@@ -992,15 +994,16 @@ MD_FN Real eosCs2(
         const Real deltaRhob = d.nbSpacing[t];
         const Real rhobLeft = rhob - deltaRhob * Real(0.5);
         const Real rhobRight = rhob + deltaRhob * Real(0.5);
-        const Real qL = eosPressure<Real, EosType>(
-            d, tab, e, rhobLeft, Real(0.), Real(0.));
+        const Real qL =
+            eosPressure<Real, EosType>(d, tab, e, rhobLeft, Real(0.), Real(0.));
         const Real qR = eosPressure<Real, EosType>(
             d, tab, e, rhobRight, Real(0.), Real(0.));
         dpdrho = (qR - qL) / (rhobRight - rhobLeft);
     }
-    const Real pressure = eosPressure<Real, EosType>(
-        d, tab, e, rhob, Real(0.), Real(0.));
-    Real v_sound = dpde + rhob / (dmax(e + pressure, Real(0.)) + smallEps) * dpdrho;
+    const Real pressure =
+        eosPressure<Real, EosType>(d, tab, e, rhob, Real(0.), Real(0.));
+    Real v_sound =
+        dpde + rhob / (dmax(e + pressure, Real(0.)) + smallEps) * dpdrho;
     v_sound = dmax(Real(0.01), dmin(Real(1.0), v_sound));
     return (v_sound);
 }

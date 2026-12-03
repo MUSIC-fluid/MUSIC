@@ -43,7 +43,7 @@ class MUSIC {
 
     std::shared_ptr<HydroinfoMUSIC> hydro_info_ptr;
 
-    pretty_ostream music_message{std::string("🎹 MUSIC")};
+    pretty_ostream music_message {std::string("🎹 MUSIC")};
 
   public:
     MUSIC(std::string input_file);

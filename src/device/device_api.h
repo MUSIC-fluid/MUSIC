@@ -66,8 +66,7 @@ typedef struct MusicDeviceApi {
     void *(*source)(void *dev);
     int (*uploadSource)(void *dev, char *err, int errLen);
     int (*fetch)(
-        void *dev, int which, int firstComp, int nComp, char *err,
-        int errLen);
+        void *dev, int which, int firstComp, int nComp, char *err, int errLen);
     int (*download)(void *dev, char *err, int errLen);
     // the strings source (device_strings.h): the packed strings of the
     // current tau frame, kept for the stages that have
@@ -96,8 +95,7 @@ typedef struct MusicDeviceApi {
     // it), so the backend need not wait for them (Metal: shared memory, it
     // returns at once). Only which = 1 is allowed
     int (*fetchUnwritten)(
-        void *dev, int which, int firstComp, int nComp, char *err,
-        int errLen);
+        void *dev, int which, int firstComp, int nComp, char *err, int errLen);
     // conservation() in two halves, so that the rows of the new slice are
     // computed right after the step's second stage without the host
     // waiting for them: conservationBegin, called after stage() with
@@ -131,8 +129,8 @@ typedef struct MusicDeviceApi {
     // of the current slice: four maxima (x-, x+, y-, y+) per (eta, x) row
     // (outBytes = 4 neta nx Real)
     int (*edgeMax)(
-        void *dev, int bandX, int bandY, void *out, size_t outBytes,
-        char *err, int errLen);
+        void *dev, int bandX, int bandY, void *out, size_t outBytes, char *err,
+        int errLen);
     // optional (NULL: not supported): copies every component of slice
     // which (1 only: the slice of tau_n, during a step or after it) into
     // the kept slice, which = 3 of state(), fetch() and fetchCells(). The

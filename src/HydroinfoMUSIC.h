@@ -12,21 +12,21 @@
 
 class HydroinfoMUSIC {
   private:
-    double hydroTau0;      // tau_0 in the hydro data files
-    double hydroTauMax;    // tau_max in the hydro data files
-    double hydroDtau;      // step dtau in fm/c in the hydro data files
-    double hydroXmin;      // first stored x in fm
-    double hydroYmin;      // first stored y in fm
-    double hydroXmax;      // maximum x in fm in the hydro data files
-                           // [-xmax, +xmax] for both x and y
-    double hydroYmax;      // maximum y in fm in the hydro data files
-                           // [-ymax, +ymax] for both x and y
+    double hydroTau0;    // tau_0 in the hydro data files
+    double hydroTauMax;  // tau_max in the hydro data files
+    double hydroDtau;    // step dtau in fm/c in the hydro data files
+    double hydroXmin;    // first stored x in fm
+    double hydroYmin;    // first stored y in fm
+    double hydroXmax;    // maximum x in fm in the hydro data files
+                         // [-xmax, +xmax] for both x and y
+    double hydroYmax;    // maximum y in fm in the hydro data files
+                         // [-ymax, +ymax] for both x and y
     double hydro_eta_min, hydro_eta_max;  // stored rapidity range
                                           // [-zmax, +zmax] for 3D hydro
-    double hydroDx;        // step dx in fm in the hydro data files
-    double hydroDy;        // step dy in fm in the hydro data files
-    double hydroDeta;      // step dz in fm in the hydro data files in
-                           // the z-direction for 3D hydro
+    double hydroDx;    // step dx in fm in the hydro data files
+    double hydroDy;    // step dy in fm in the hydro data files
+    double hydroDeta;  // step dz in fm in the hydro data files in
+                       // the z-direction for 3D hydro
 
     int use_tau_eta_coordinate;
     bool boost_invariant;
@@ -34,7 +34,7 @@ class HydroinfoMUSIC {
     int itaumax, ixmax, iymax, ietamax;
 
     std::vector<fluidCell_ideal> lattice_ideal;
-    pretty_ostream music_message{std::string("💾 HydroinfoMUSIC")};
+    pretty_ostream music_message {std::string("💾 HydroinfoMUSIC")};
 
   public:
     HydroinfoMUSIC();   // constructor

@@ -84,8 +84,8 @@ MD_FN VCell<Real> loadVCell(MD_GLOBAL const Real *s, int n, int i) {
 //! then (at kNWFlux + alpha) the face averages
 template <typename Real>
 MD_FN void kernelWFace(
-    MD_CONST const StepParams<Real> &P, MD_GLOBAL const Real *s,
-    int direction, int f, MD_GLOBAL Real *out) {
+    MD_CONST const StepParams<Real> &P, MD_GLOBAL const Real *s, int direction,
+    int f, MD_GLOBAL Real *out) {
     const int nx = P.nx, ny = P.ny, neta = P.neta;
     const int n = nx * ny * neta;
     const int dx = (direction == 1), dy = (direction == 2),
@@ -184,11 +184,12 @@ struct Transport {
         const Real eta_over_s_min = Real(1e-3);
         Real eta_over_s;
         if (T_in_GeV < T_kink_in_GeV) {
-            eta_over_s = (eta_over_s_at_kink
-                          + low_T_slope * (T_in_GeV - T_kink_in_GeV));
+            eta_over_s =
+                (eta_over_s_at_kink + low_T_slope * (T_in_GeV - T_kink_in_GeV));
         } else {
-            eta_over_s = (eta_over_s_at_kink
-                          + high_T_slope * (T_in_GeV - T_kink_in_GeV));
+            eta_over_s =
+                (eta_over_s_at_kink
+                 + high_T_slope * (T_in_GeV - T_kink_in_GeV));
         }
         eta_over_s = dmax(eta_over_s, eta_over_s_min);
         return (eta_over_s);
@@ -231,8 +232,7 @@ struct Transport {
         const Real alpha = P_->shearMuBAlpha;
         const Real muB_slope = P_->shearMuBSlope;
         const Real muB_scale = P_->shearMuBScale;
-        Real f_muB =
-            Real(1.) + muB_slope * pow(muB_in_GeV / muB_scale, alpha);
+        Real f_muB = Real(1.) + muB_slope * pow(muB_in_GeV / muB_scale, alpha);
         return (f_muB);
     }
 
@@ -522,7 +522,8 @@ struct ViscSolver {
                     const Real f = aCurr[Ic];
                     const Real fp1 = aCurr[Ip1];
                     const Real fm1 = aCurr[Im1];
-                    dUsup[4][dir] = (minmodDx(fp1, f, fm1, P.theta) / delta[dir]);
+                    dUsup[4][dir] =
+                        (minmodDx(fp1, f, fm1, P.theta) / delta[dir]);
                 }
             }
             for (int nn = 1; nn < 4; nn++) {
@@ -736,27 +737,26 @@ struct ViscSolver {
             int nu = 0;
             for (int idx_1d = 4; idx_1d < 9; idx_1d++) {
                 wIdx2d(idx_1d, mu, nu);
-                Real tempf =
-                    (-(P.g[3][mu]) * (Wmunu_local[0][nu])
-                     - (P.g[3][nu]) * (Wmunu_local[0][mu])
-                     + (P.g[0][mu]) * (Wmunu_local[3][nu])
-                     + (P.g[0][nu]) * (Wmunu_local[3][mu])
-                     + (Wmunu_local[3][nu]) * (grid_pt.c.u[mu])
-                           * (grid_pt.c.u[0])
-                     + (Wmunu_local[3][mu]) * (grid_pt.c.u[nu])
-                           * (grid_pt.c.u[0])
-                     - (Wmunu_local[0][nu]) * (grid_pt.c.u[mu])
-                           * (grid_pt.c.u[3])
-                     - (Wmunu_local[0][mu]) * (grid_pt.c.u[nu])
-                           * (grid_pt.c.u[3]))
-                    * (grid_pt.c.u[3] / tau);
+                Real tempf = (-(P.g[3][mu]) * (Wmunu_local[0][nu])
+                              - (P.g[3][nu]) * (Wmunu_local[0][mu])
+                              + (P.g[0][mu]) * (Wmunu_local[3][nu])
+                              + (P.g[0][nu]) * (Wmunu_local[3][mu])
+                              + (Wmunu_local[3][nu]) * (grid_pt.c.u[mu])
+                                    * (grid_pt.c.u[0])
+                              + (Wmunu_local[3][mu]) * (grid_pt.c.u[nu])
+                                    * (grid_pt.c.u[0])
+                              - (Wmunu_local[0][nu]) * (grid_pt.c.u[mu])
+                                    * (grid_pt.c.u[3])
+                              - (Wmunu_local[0][mu]) * (grid_pt.c.u[nu])
+                                    * (grid_pt.c.u[3]))
+                             * (grid_pt.c.u[3] / tau);
                 for (int ic = 0; ic < 4; ic++) {
                     const Real ic_fac = (ic == 0 ? Real(-1.0) : Real(1.0));
                     tempf +=
                         ((Wmunu_local[ic][nu]) * (grid_pt.c.u[mu]) * (G.a[ic])
                              * ic_fac
-                         + (Wmunu_local[ic][mu]) * (grid_pt.c.u[nu])
-                               * (G.a[ic]) * ic_fac);
+                         + (Wmunu_local[ic][mu]) * (grid_pt.c.u[nu]) * (G.a[ic])
+                               * ic_fac);
                 }
                 G.wRhs[idx_1d - 4] +=
                     (tempf * (P.dtau)
@@ -769,8 +769,7 @@ struct ViscSolver {
                 G.wRhs[5] += (grid_pt.pi) * G.theta * P.dtau;
             }
             if (MD_RUN(P, bulkChem) == 1) {
-                G.wRhs[6] -=
-                    (grid_pt.piChem) * (grid_pt.c.u[0]) / tau * P.dtau;
+                G.wRhs[6] -= (grid_pt.piChem) * (grid_pt.c.u[0]) / tau * P.dtau;
                 G.wRhs[6] += (grid_pt.piChem) * G.theta * P.dtau;
             }
         }
@@ -778,8 +777,8 @@ struct ViscSolver {
     }
 
     //! Diss::D_muB_over_T_ideal (the EoS at n_Q = n_S = 0, as on the host)
-    MD_FN Real dMuBOverTIdeal(
-        Real epsilon, Real rhob, Real pressure, Real theta) const {
+    MD_FN Real
+    dMuBOverTIdeal(Real epsilon, Real rhob, Real pressure, Real theta) const {
         const Real small_eps = Real(1e-16);
         if (epsilon < small_eps) return Real(0.);
         if (sizeof(Real) == 4 && d_->type == 0) {
@@ -793,11 +792,10 @@ struct ViscSolver {
             const Real h = Real(1e-3);
             const Real dEp = h * (epsilon + pressure);
             const Real dNp = h * rhob;
-            const Real Dalpha =
-                -theta
-                * (alphaB(epsilon + dEp, rhob + dNp)
-                   - alphaB(epsilon - dEp, rhob - dNp))
-                / (Real(2.) * h);
+            const Real Dalpha = -theta
+                                * (alphaB(epsilon + dEp, rhob + dNp)
+                                   - alphaB(epsilon - dEp, rhob - dNp))
+                                / (Real(2.) * h);
             return isfinite(Dalpha) ? Dalpha : Real(0.);
         }
         const Real de = Real(1e-4) * epsilon;
@@ -807,8 +805,9 @@ struct ViscSolver {
         Real dalpha_dn = Real(0.);
         if (fabs(rhob) > small_eps) {
             const Real dn = Real(1e-4) * fabs(rhob);
-            dalpha_dn = (alphaB(epsilon, rhob + dn) - alphaB(epsilon, rhob - dn))
-                        / (Real(2.) * dn);
+            dalpha_dn =
+                (alphaB(epsilon, rhob + dn) - alphaB(epsilon, rhob - dn))
+                / (Real(2.) * dn);
         }
         const Real Dalpha =
             -theta * ((epsilon + pressure) * dalpha_de + rhob * dalpha_dn);
@@ -853,8 +852,7 @@ struct ViscSolver {
         Real transport_coeff_2 = Real(3.) / Real(5.) * tau_rho;
         Real sigma[4][4];
         unpackSym(G.sigma, sigma);
-        const Real DmuBoverT =
-            dMuBOverTIdeal(epsilon, rhob, pressure, G.theta);
+        const Real DmuBoverT = dMuBOverTIdeal(epsilon, rhob, pressure, G.theta);
         for (int nu = 1; nu < 4; nu++) {
             Real NS = kappa * (G.dMuBT[nu] + grid_pt.c.u[nu] * DmuBoverT);
             Real Nonlinear1 = -transport_coeff * q[nu] * G.theta;
@@ -875,7 +873,8 @@ struct ViscSolver {
                 Nonlinear3 = -transport_coeff_3 * temp3;
             }
             sourceTerms[nu - 1] =
-                ((-q[nu] - NS + Nonlinear1 + Nonlinear2 + Nonlinear3) / tau_rho);
+                ((-q[nu] - NS + Nonlinear1 + Nonlinear2 + Nonlinear3)
+                 / tau_rho);
             if (MD_RUN(P, profile1)) {
                 sourceTerms[nu - 1] = (-q[nu] - NS) / tau_rho;
             }
@@ -908,7 +907,8 @@ struct ViscSolver {
         const Real temperature = th.T;
         const Real Iqcd = (epsilon - Real(3.0) * pressure);
         const Real Iqcd_safe = copysign(dmax(fabs(Iqcd), small_eps), Iqcd);
-        const Real y_q_inner = Real(1.0) - Real(3.0) * grid_pt.piChem / Iqcd_safe;
+        const Real y_q_inner =
+            Real(1.0) - Real(3.0) * grid_pt.piChem / Iqcd_safe;
         const Real y_q_sqrt = dmin(Real(1.0), fabs(y_q_inner));
         const Real chem_rate_C = dmax(P.chemRateC, small_eps);
         Real tau_Pi_chem =
@@ -917,8 +917,7 @@ struct ViscSolver {
                 chem_rate_C * temperature * (Real(1.0) + y_q_sqrt)
                     * (sqrt(Real(2.0)) + y_q_sqrt),
                 small_eps);
-        tau_Pi_chem =
-            dmin(Real(10.0), dmax(Real(3.0) * P.dtau, tau_Pi_chem));
+        tau_Pi_chem = dmin(Real(10.0), dmax(Real(3.0) * P.dtau, tau_Pi_chem));
         const Real dI3de = (Real(1.0) - Real(3.0) * cs2);
         const Real zeta_raw = tau_Pi_chem * (Real(1.0) / Real(3.0))
                               * (Real(1.0) - y_q_sqrt) * dI3de
@@ -980,8 +979,7 @@ struct ViscSolver {
             Real entropy = th.s;
             shear = shear_to_s * entropy;
         } else {
-            shear = shear_to_s * (epsilon + pressure)
-                    / dmax(T, Real(1e-16));
+            shear = shear_to_s * (epsilon + pressure) / dmax(T, Real(1e-16));
         }
         Real tau_pi =
             (P.shearRelaxFactor * shear
@@ -1390,8 +1388,7 @@ struct ViscSolver {
         const Real lambda_pibulkPi = Real(6.) / Real(5.);
         const Real lambda_bulkPipi = Real(8.) / Real(5.);
         const Real delta_bulkPibulkPi = Real(2.) / Real(3.);
-        Real transportPart_n13 =
-            Real(2.) * Real(1.) / P_->shearRelaxFactor;
+        Real transportPart_n13 = Real(2.) * Real(1.) / P_->shearRelaxFactor;
         Real viscousPart1_n13 = lambda_pibulkPi;
         Real viscousPart2_n13 = -Real(1.) / Real(2.) * tau_pipi;
         Real transportPart_n56 =
@@ -1400,19 +1397,16 @@ struct ViscSolver {
                   * (Real(1.) / Real(3.) - cs2);
         Real viscousPart1_n56 =
             Real(2.) / Real(3.) * lambda_pibulkPi + delta_bulkPibulkPi + cs2;
-        Real viscousPart2_n56 =
-            delta_pipi + Real(1.) / Real(3.) * tau_pipi
-            + lambda_bulkPipi * (Real(1.) / Real(3.) - cs2) + cs2;
+        Real viscousPart2_n56 = delta_pipi + Real(1.) / Real(3.) * tau_pipi
+                                + lambda_bulkPipi * (Real(1.) / Real(3.) - cs2)
+                                + cs2;
 
         const Real enthalpy = dmax(eps + Pr, tinyNormal<Real>());
-        Real n1 = transportPart_n13
-                  + viscousPart1_n13 * grid_pt.pi / enthalpy
+        Real n1 = transportPart_n13 + viscousPart1_n13 * grid_pt.pi / enthalpy
                   + viscousPart2_n13 * fabs(Lambdas[0]) / enthalpy;
-        Real n3 = transportPart_n13
-                  + viscousPart1_n13 * grid_pt.pi / enthalpy
+        Real n3 = transportPart_n13 + viscousPart1_n13 * grid_pt.pi / enthalpy
                   + viscousPart2_n13 * Lambdas[2] / enthalpy;
-        Real n5 = transportPart_n56
-                  + viscousPart1_n56 * grid_pt.pi / enthalpy
+        Real n5 = transportPart_n56 + viscousPart1_n56 * grid_pt.pi / enthalpy
                   + viscousPart2_n56 * Lambdas[0] / enthalpy;
         Real n6 = (Real(1.) - transportPart_n56)
                   + (Real(1.) - viscousPart1_n56) * grid_pt.pi / enthalpy
@@ -1434,8 +1428,9 @@ struct ViscSolver {
         }
         if (n6 < Real(0.)) {
             const Real den6 = n6 - (Real(1.) - transportPart_n56);
-            alp = (den6 < Real(0.) ? -(Real(1.) - transportPart_n56) / den6
-                                   : Real(0.));
+            alp =
+                (den6 < Real(0.) ? -(Real(1.) - transportPart_n56) / den6
+                                 : Real(0.));
             minAlp = dmax(Real(0.), dmin(minAlp, alp));
         }
         for (int k = 0; k < 14; k++) grid_pt.W[k] = grid_pt.W[k] * minAlp;
@@ -1590,8 +1585,8 @@ struct ViscSolver {
     }
 
     //! Advance::viscousTimeComponent
-    MD_FN Real viscousTimeComponent(
-        MD_THREAD const VCell<Real> &v, int alpha) const {
+    MD_FN Real
+    viscousTimeComponent(MD_THREAD const VCell<Real> &v, int alpha) const {
         if (alpha == 4) return v.W[10];
         Real val = v.W[alpha];
         if (P_->bulk == 1 || P_->bulkChem == 1) {
@@ -1788,20 +1783,19 @@ MD_FN void kernelCellVisc(
             Real relaxation = Real(1.);
             bool accelerate = true;
             bool havePrev = false;
-            Real prevShift[5] = {Real(0.), Real(0.), Real(0.), Real(0.),
-                                 Real(0.)};
-            Real prevResidual[5] = {Real(0.), Real(0.), Real(0.), Real(0.),
-                                    Real(0.)};
+            Real prevShift[5] = {
+                Real(0.), Real(0.), Real(0.), Real(0.), Real(0.)};
+            Real prevResidual[5] = {
+                Real(0.), Real(0.), Real(0.), Real(0.), Real(0.)};
             bool converged = false;
             for (int iter = 0; iter <= maxIterations; iter++) {
                 Real target[5];
                 Real miss = Real(0.);
                 bool conv = true;
                 for (int alpha = 0; alpha < 5; alpha++) {
-                    target[alpha] =
-                        Real(0.5) * tau_np2
-                        * (vs.viscousTimeComponent(next, alpha)
-                           - vs.viscousTimeComponent(curr, alpha));
+                    target[alpha] = Real(0.5) * tau_np2
+                                    * (vs.viscousTimeComponent(next, alpha)
+                                       - vs.viscousTimeComponent(curr, alpha));
                     const Real scale = (alpha < 4 ? scaleT : scaleJ);
                     const Real dd = fabs(target[alpha] - shift[alpha]);
                     miss += dd / scale;
@@ -1889,7 +1883,6 @@ MD_FN void kernelCellVisc(
                 vs.firstRKStepW(curr, prev, G, th, next);
             }
         }
-
     }
 
     storeCell(sNext, n, i, next.c);
@@ -1900,10 +1893,10 @@ MD_FN void kernelCellVisc(
         const bool changed =
             (flagUsed & (kFlagMomentumCap | kFlagRegulate | kFlagRevert)) != 0;
         const Real pOut =
-            (changed ? eosPressure<Real, EosType>(
-                           d, tab, next.c.e, next.c.rhob, next.c.rhoq,
-                           next.c.rhos)
-                     : Real(0));
+            (changed
+                 ? eosPressure<Real, EosType>(
+                       d, tab, next.c.e, next.c.rhob, next.c.rhoq, next.c.rhos)
+                 : Real(0));
         for (int a = 0; a < 7; a++) {
             sNext[(kNPrim + a) * n + i] =
                 (changed ? TJb(next.c, a, 0, pOut) * tauNext : qiUsed[a]);

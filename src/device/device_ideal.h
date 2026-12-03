@@ -45,21 +45,21 @@ struct StepParams {
     Real coshDeta, sinhDeta;  // the eta terms of MakeDeltaQI
     int nComp;  // components of a state slice: kNComp, or kNCompVisc
     // ----- the viscous update (device_visc.h), viscosity_flag = 1 -----
-    int shear, bulk;    // turn_on_shear, turn_on_bulk
-    int secondOrder;    // include_second_order_terms
-    int vorticity;      // include_vorticity_terms
-    int duIdeal;        // Du_from_ideal_EoM
-    int resum;          // FlagResumTransportCoeff
-    int causality;      // FlagCausalityMethod == 1
+    int shear, bulk;     // turn_on_shear, turn_on_bulk
+    int secondOrder;     // include_second_order_terms
+    int vorticity;       // include_vorticity_terms
+    int duIdeal;         // Du_from_ideal_EoM
+    int resum;           // FlagResumTransportCoeff
+    int causality;       // FlagCausalityMethod == 1
     int bulkChem, diff;  // turn_on_bulk_chem, turn_on_diff
     int profile1;        // Initial_profile == 1 (the 1+1D diffusion test)
     Real kappaCoeff;     // kappa_coefficient
     Real chemRateC;      // chem_rate_C
-    int muBShear;       // muB_dependent_shear_to_s
-    int bulkRelaxType;  // bulk_relaxation_type
-    int questRevert;    // Initial_profile is neither 0 nor 1
-    int shearT, bulkT;  // T_dependent_shear_to_s, T_dependent_bulk_to_s
-    int nWComp;         // Diss::nWComponents
+    int muBShear;        // muB_dependent_shear_to_s
+    int bulkRelaxType;   // bulk_relaxation_type
+    int questRevert;     // Initial_profile is neither 0 nor 1
+    int shearT, bulkT;   // T_dependent_shear_to_s, T_dependent_bulk_to_s
+    int nWComp;          // Diss::nWComponents
     // DATA.gmunu, read at run time as on the host (see device_visc.h)
     Real g[4][4];
     Real duIdealEDilute, resumAlpha, questRevertStrength;
@@ -200,8 +200,9 @@ MD_FN Real minmodDx(Real up1, Real u, Real um1, Real theta) {
     const Real diffmid = (up1 - um1) * Real(0.5);
     if (diffup == Real(0)) return Real(0);
     return diffup
-           * dmax(Real(0),
-                  dmin(Real(1), dmin(diffdown / diffup, diffmid / diffup)));
+           * dmax(
+               Real(0),
+               dmin(Real(1), dmin(diffdown / diffup, diffmid / diffup)));
 }
 
 // ----- the root solve: Reconst ---------------------------------------------
@@ -234,7 +235,8 @@ struct Solver {
     }
 
     MD_FN Real pressure(Real e, Real rhob, Real f) const {
-        return eosPressure<Real, EosType>(*d_, tab, e, rhob, J0Q_ * f, J0S_ * f);
+        return eosPressure<Real, EosType>(
+            *d_, tab, e, rhob, J0Q_ * f, J0S_ * f);
     }
 
     // Reconst::reconst_velocity_f
@@ -379,9 +381,7 @@ struct Solver {
         const Real rhob = J0B * u0_inv;
         const Real p = pressure(epsilon, rhob, u0_inv);
         const Real temp1 = Real(1) - mdDivF(K00, (T00 + p) * (T00 + p));
-        return u0
-               - mdDivF(Real(1),
-                        sqrt(dmax(temp1, P_->absErr * P_->absErr)));
+        return u0 - mdDivF(Real(1), sqrt(dmax(temp1, P_->absErr * P_->absErr)));
     }
 
     // Reconst::solve_u0_Hybrid
@@ -479,8 +479,8 @@ struct Solver {
         s.J0S_ = J0S;
         if (T00 < P_->absErr) return -2;
         if (T00 < M) return -1;
-        Real vGuess = sqrt(
-            Real(1) - mdDivF(Real(1), gpt.u[0] * gpt.u[0] + P_->absErr));
+        Real vGuess =
+            sqrt(Real(1) - mdDivF(Real(1), gpt.u[0] * gpt.u[0] + P_->absErr));
         if (pGuess > Real(0)) vGuess = mdDivF(M, T00 + pGuess);
         Real v = Real(0);
         int st = s.solveVFromGuess(vGuess, T00, M, J0B, v);
@@ -600,8 +600,9 @@ MD_FN Real maxSpeed(
     } else {
         const Real h = s.p + eps;
         if (dpde < Real(0.001)) {
-            num = (sqrt(-(h * dpde * h * (dpde * (Real(-1) + ut2mux2) - ut2mux2)))
-                   - h * (Real(-1) + dpde) * utau * ux);
+            num =
+                (sqrt(-(h * dpde * h * (dpde * (Real(-1) + ut2mux2) - ut2mux2)))
+                 - h * (Real(-1) + dpde) * utau * ux);
         } else {
             flag |= kFlagMaxSpeedFatal;
             num = Real(0);
@@ -692,16 +693,24 @@ MD_FN void kernelFace(
         const Real th = P.theta;
         gL.e = cL.e + Real(0.5) * minmodDx(cR.e, cL.e, cLL.e, th);
         gR.e = cR.e - Real(0.5) * minmodDx(cRR.e, cR.e, cL.e, th);
-        gL.rhob = cL.rhob + Real(0.5) * minmodDx(cR.rhob, cL.rhob, cLL.rhob, th);
-        gR.rhob = cR.rhob - Real(0.5) * minmodDx(cRR.rhob, cR.rhob, cL.rhob, th);
-        gL.rhoq = cL.rhoq + Real(0.5) * minmodDx(cR.rhoq, cL.rhoq, cLL.rhoq, th);
-        gR.rhoq = cR.rhoq - Real(0.5) * minmodDx(cRR.rhoq, cR.rhoq, cL.rhoq, th);
-        gL.rhos = cL.rhos + Real(0.5) * minmodDx(cR.rhos, cL.rhos, cLL.rhos, th);
-        gR.rhos = cR.rhos - Real(0.5) * minmodDx(cRR.rhos, cR.rhos, cL.rhos, th);
+        gL.rhob =
+            cL.rhob + Real(0.5) * minmodDx(cR.rhob, cL.rhob, cLL.rhob, th);
+        gR.rhob =
+            cR.rhob - Real(0.5) * minmodDx(cRR.rhob, cR.rhob, cL.rhob, th);
+        gL.rhoq =
+            cL.rhoq + Real(0.5) * minmodDx(cR.rhoq, cL.rhoq, cLL.rhoq, th);
+        gR.rhoq =
+            cR.rhoq - Real(0.5) * minmodDx(cRR.rhoq, cR.rhoq, cL.rhoq, th);
+        gL.rhos =
+            cL.rhos + Real(0.5) * minmodDx(cR.rhos, cL.rhos, cLL.rhos, th);
+        gR.rhos =
+            cR.rhos - Real(0.5) * minmodDx(cRR.rhos, cR.rhos, cL.rhos, th);
         Real u2L = Real(0), u2R = Real(0);
         for (int i = 1; i < 4; i++) {
-            gL.u[i] = cL.u[i] + Real(0.5) * minmodDx(cR.u[i], cL.u[i], cLL.u[i], th);
-            gR.u[i] = cR.u[i] - Real(0.5) * minmodDx(cRR.u[i], cR.u[i], cL.u[i], th);
+            gL.u[i] =
+                cL.u[i] + Real(0.5) * minmodDx(cR.u[i], cL.u[i], cLL.u[i], th);
+            gR.u[i] =
+                cR.u[i] - Real(0.5) * minmodDx(cRR.u[i], cR.u[i], cL.u[i], th);
             u2L += gL.u[i] * gL.u[i];
             u2R += gR.u[i] * gR.u[i];
         }
@@ -765,8 +774,9 @@ MD_FN void cellQiFlux(
     const Cell<Real> cellCurr = loadCell(sCurr, n, i);
     const Real pressure = pCurr[i];
     for (int a = 0; a < 7; a++) {
-        qi[a] = (MD_RUN(P, storeQ) ? sCurr[(kNPrim + a) * n + i]
-                          : TJb(cellCurr, a, 0, pressure) * tau_rk);
+        qi[a] =
+            (MD_RUN(P, storeQ) ? sCurr[(kNPrim + a) * n + i]
+                               : TJb(cellCurr, a, 0, pressure) * tau_rk);
     }
     // MakeDeltaQI
     Real rhs[7];
@@ -785,7 +795,8 @@ MD_FN void cellQiFlux(
         const int Iph = (ix + dx) + nfx * ((iy + dy) + nfy * (ieta + deta));
         MD_GLOBAL const Real *F =
             (direction == 1 ? fluxX : (direction == 2 ? fluxY : fluxEta));
-        const Real delta = (direction == 1 ? P.dx : (direction == 2 ? P.dy : P.deta));
+        const Real delta =
+            (direction == 1 ? P.dx : (direction == 2 ? P.dy : P.deta));
         for (int a = 0; a < 7; a++) {
             const Real Fiph = F[a * nFaces + Iph];
             const Real Fimh = F[a * nFaces + Imh];
@@ -798,10 +809,12 @@ MD_FN void cellQiFlux(
             }
         }
     }
-    rhs[0] += (((Tm[0] - Tp[0]) * P.coshDeta - (Tm[3] + Tp[3]) * P.sinhDeta)
-               * P.dtau);
-    rhs[3] += (((Tm[3] - Tp[3]) * P.coshDeta - (Tm[0] + Tp[0]) * P.sinhDeta)
-               * P.dtau);
+    rhs[0] +=
+        (((Tm[0] - Tp[0]) * P.coshDeta - (Tm[3] + Tp[3]) * P.sinhDeta)
+         * P.dtau);
+    rhs[3] +=
+        (((Tm[3] - Tp[3]) * P.coshDeta - (Tm[0] + Tp[0]) * P.sinhDeta)
+         * P.dtau);
     for (int a = 0; a < 7; a++) qi[a] += rhs[a];
 }
 

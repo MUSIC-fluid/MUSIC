@@ -1584,8 +1584,8 @@ void Diss::output_eta_over_s_T_and_muB_dependence() {
 
             double eta_over_s = shear_to_s;
             if (DATA.muB_dependent_shear_to_s != 0) {
-                eta_over_s =
-                    shear_to_s * (e_local + p_local) / std::max(T_local * s_local, Util::tiny_normal);
+                eta_over_s = shear_to_s * (e_local + p_local)
+                             / std::max(T_local * s_local, Util::tiny_normal);
             }
 
             // output
@@ -1634,8 +1634,8 @@ void Diss::output_eta_over_s_along_const_sovernB() {
 
             double eta_over_s = shear_to_s;
             if (DATA.muB_dependent_shear_to_s != 0) {
-                eta_over_s =
-                    shear_to_s * (e_local + p_local) / std::max(T_local * s_local, Util::tiny_normal);
+                eta_over_s = shear_to_s * (e_local + p_local)
+                             / std::max(T_local * s_local, Util::tiny_normal);
             }
 
             // output
@@ -1682,7 +1682,8 @@ void Diss::output_zeta_over_s_T_and_muB_dependence() {
 
             double bulk = transport_coeffs_.get_zeta_over_s(T_local, mu_B);
             double zeta_over_s =
-                bulk * (e_local + p_local) / std::max(T_local * s_local, Util::tiny_normal);
+                bulk * (e_local + p_local)
+                / std::max(T_local * s_local, Util::tiny_normal);
 
             // output
             of << std::scientific << std::setw(18) << std::setprecision(8)
@@ -1727,7 +1728,8 @@ void Diss::output_zeta_over_s_along_const_sovernB() {
 
             double bulk = transport_coeffs_.get_zeta_over_s(T_local, mu_B);
             double zeta_over_s =
-                bulk * (e_local + p_local) / std::max(T_local * s_local, Util::tiny_normal);
+                bulk * (e_local + p_local)
+                / std::max(T_local * s_local, Util::tiny_normal);
 
             // output
             of << std::scientific << std::setw(18) << std::setprecision(8)

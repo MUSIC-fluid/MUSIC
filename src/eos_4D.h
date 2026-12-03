@@ -140,11 +140,12 @@ class EOS_4D : public EOS_base {
     // the tables and their grid, for the device kernels (device_eos.h)
     //! which: 0 P, 1 T, 2 mu_B, 3 mu_Q, 4 mu_S
     const std::vector<float> &get_table(int which) const {
-        return (which == 0   ? pressure_vec
-                : which == 1 ? temp_vec
-                : which == 2 ? mub_vec
-                : which == 3 ? muq_vec
-                             : mus_vec);
+        return (
+            which == 0   ? pressure_vec
+            : which == 1 ? temp_vec
+            : which == 2 ? mub_vec
+            : which == 3 ? muq_vec
+                         : mus_vec);
     }
     const std::vector<double> &get_T5diff() const { return (T5diff_); }
     //! origin, spacing, size and maximum of Ttilde, mubtilde, muqtilde,

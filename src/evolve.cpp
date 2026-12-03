@@ -64,8 +64,8 @@ Evolve::Evolve(
     if (DATA.gpu_backend != 0) {
         const Reconst &rec = advance.getReconst();
         deviceHydro_.reset(new DeviceHydro(
-            DATA, eos, rec.get_abs_err(), rec.get_rel_err(),
-            rec.get_max_iter(), rec.get_v_critical(),
+            DATA, eos, rec.get_abs_err(), rec.get_rel_err(), rec.get_max_iter(),
+            rec.get_v_critical(),
             (advance.hasHydroSource() ? hydro_source_terms_ptr : nullptr)));
     }
 }
@@ -250,13 +250,12 @@ int Evolve::EvolveIt(
                     // above the default echo_level (9): a coarsening logs
                     // the new grid below
                     if (!coarsenGrid && DATA.echo_level > 9) {
-                        music_message
-                            << "BeastMode: tau = " << tau
-                            << " fm/c, don't coarsen yet: e mean = "
-                            << err.eMean << ", max = " << err.eMax
-                            << ", u mean = " << err.uMean
-                            << ", max = " << err.uMax
-                            << ", cells = " << err.nCells;
+                        music_message << "BeastMode: tau = " << tau
+                                      << " fm/c, don't coarsen yet: e mean = "
+                                      << err.eMean << ", max = " << err.eMax
+                                      << ", u mean = " << err.uMean
+                                      << ", max = " << err.uMax
+                                      << ", cells = " << err.nCells;
                         music_message.flush("info");
                     }
                 }
@@ -375,9 +374,10 @@ int Evolve::EvolveIt(
         if (onDevice && !deviceHydro_->hostCurrent()) {
             // the steps whose output or freeze-out reads all of fpCurr
             // (and fpPrev)
-            const int itSince = (isFreezeStartStep ? 0
-                                 : freezeStarted   ? it - itFreezeStart
-                                                   : -1);
+            const int itSince =
+                (isFreezeStartStep ? 0
+                 : freezeStarted   ? it - itFreezeStart
+                                   : -1);
             const bool outputStep =
                 (it % Nskip_timestep == 0
                  && ((DATA.outputEvolutionData >= 1
@@ -465,7 +465,8 @@ int Evolve::EvolveIt(
                 }
             }
             deviceHydro_->beginStep(tau, fpPrev, fpCurr);
-            if (syncCurrDuringStep) deviceHydro_->syncCurrentDuringStep(*fpCurr);
+            if (syncCurrDuringStep)
+                deviceHydro_->syncCurrentDuringStep(*fpCurr);
             if (diagnostics) {
                 // output_momentum_anisotropy_vs_tau and the phase-diagram
                 // trajectories read eta windows of fpCurr (all of it was
@@ -714,8 +715,8 @@ int Evolve::EvolveIt(
 
         // below echo_level 5 only every 10th step
         if (DATA.echo_level >= 5 || it % 10 == 0) {
-            music_message << "Done time step " << it
-                          << "/" << itmax << " tau = " << tau << " fm/c";
+            music_message << "Done time step " << it << "/" << itmax
+                          << " tau = " << tau << " fm/c";
             music_message.flush("info");
         }
         if (frozen == 1 && tau > source_tau_max) {
@@ -1739,7 +1740,8 @@ int Evolve::FindFreezeOutSurface_Cornelius_XY(
                     music_message.flush("error");
                     exit(1);
                 }
-                // T > 0 for e_FO > 0; the floor keeps the divisions below finite
+                // T > 0 for e_FO > 0; the floor keeps the divisions below
+                // finite
                 const double TFOdiv = std::max(TFO, Util::tiny_normal);
                 const double muB = eos.get_muB(
                     epsFO, fluid_center.rhob, fluid_center.rhoq,
@@ -1800,7 +1802,8 @@ int Evolve::FindFreezeOutSurface_Cornelius_XY(
                                 -fluid_aux_center.omega_k[ii] / TFOdiv;
                             FOarray[48 + ii] = -fluid_aux_center.omega_th[ii];
                             FOarray[54 + ii] =
-                                (-fluid_aux_center.omega_T[ii] / TFOdiv / TFOdiv);
+                                (-fluid_aux_center.omega_T[ii] / TFOdiv
+                                 / TFOdiv);
                         }
                         // the extra minus sign is from metric
                         // output quantities for g = (1, -1, -1, -1)
@@ -2380,7 +2383,8 @@ int Evolve::FindFreezeOutSurface_boostinvariant_Cornelius(
                         music_message.flush("error");
                         exit(1);
                     }
-                    // T > 0 for e_FO > 0; the floor keeps the divisions below finite
+                    // T > 0 for e_FO > 0; the floor keeps the divisions below
+                    // finite
                     const double TFOdiv = std::max(TFO, Util::tiny_normal);
 
                     double pressure = eos.get_pressure(

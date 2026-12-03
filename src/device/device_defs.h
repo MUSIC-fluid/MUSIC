@@ -55,18 +55,18 @@ using metal::acos;
 using metal::acosh;
 using metal::asinh;
 using metal::atan2;
-using metal::cosh;
-using metal::sin;
-using metal::sinh;
 using metal::atanh;
 using metal::copysign;
 using metal::cos;
+using metal::cosh;
 using metal::exp;
 using metal::fabs;
 using metal::isfinite;
 using metal::isnan;
 using metal::log;
 using metal::pow;
+using metal::sin;
+using metal::sinh;
 using metal::sqrt;
 using metal::tanh;
 MD_FN void flagOr(MD_FLAGS f, int v) {
@@ -87,18 +87,18 @@ using std::acos;
 using std::acosh;
 using std::asinh;
 using std::atan2;
-using std::cosh;
-using std::sin;
-using std::sinh;
 using std::atanh;
 using std::copysign;
 using std::cos;
+using std::cosh;
 using std::exp;
 using std::fabs;
 using std::isfinite;
 using std::isnan;
 using std::log;
 using std::pow;
+using std::sin;
+using std::sinh;
 using std::sqrt;
 using std::tanh;
 inline void flagOr(MD_FLAGS f, int v) {
@@ -130,8 +130,7 @@ MD_FN float mdDivF(float a, float b) {
     const float q = as * y;
     const float r = metal::fma(-b, q, as);
     // a = 0: q has the sign of a / b, the correction would give +0 for -0
-    return ((a == 0.0f ? q : metal::fma(r, y, q))
-            * (tiny ? 0x1p-64f : 1.0f));
+    return ((a == 0.0f ? q : metal::fma(r, y, q)) * (tiny ? 0x1p-64f : 1.0f));
 }
 MD_FN float mdDiv(float a, float b) {
     const uint ua = as_type<uint>(a) & 0x7fffffffu;
@@ -140,11 +139,11 @@ MD_FN float mdDiv(float a, float b) {
     float l = mdDivF(a, b);
     if (ua >= 0x7f800000u) l = a * metal::copysign(1.0f, b);
     if (b == 0.0f) {
-        l = (a == 0.0f || ua > 0x7f800000u ? NAN
+        l =
+            (a == 0.0f || ua > 0x7f800000u ? NAN
                                            : as_type<float>(sgn | 0x7f800000u));
     }
-    if (ub == 0x7f800000u)
-        l = (ua >= 0x7f800000u ? NAN : as_type<float>(sgn));
+    if (ub == 0x7f800000u) l = (ua >= 0x7f800000u ? NAN : as_type<float>(sgn));
     if (ub > 0x7f800000u) l = b;
     return (l);
 }
@@ -167,16 +166,25 @@ MD_FN float derfcPositive(float z) {
     const float t = 1.f / (1.f + 0.5f * z);
     const float ans =
         t
-        * exp(-z * z - 1.26551223f
-              + t * (1.00002368f
-                     + t * (0.37409196f
-                            + t * (0.09678418f
-                                   + t * (-0.18628806f
-                                          + t * (0.27886807f
-                                                 + t * (-1.13520398f
-                                                        + t * (1.48851587f
-                                                               + t * (-0.82215223f
-                                                                      + t * 0.17087277f)))))))));
+        * exp(
+            -z * z - 1.26551223f
+            + t
+                  * (1.00002368f
+                     + t
+                           * (0.37409196f
+                              + t
+                                    * (0.09678418f
+                                       + t
+                                             * (-0.18628806f
+                                                + t
+                                                      * (0.27886807f
+                                                         + t
+                                                               * (-1.13520398f
+                                                                  + t
+                                                                        * (1.48851587f
+                                                                           + t
+                                                                                 * (-0.82215223f
+                                                                                    + t * 0.17087277f)))))))));
     return ans;
 }
 MD_FN float derf(float x) {
@@ -201,8 +209,9 @@ MD_FN Real realMax() {
 #if defined(__METAL_VERSION__)
     return (FLT_MAX);
 #else
-    return (sizeof(Real) == 8 ? Real(1.7976931348623157e308)
-                              : Real(3.40282346638528859812e38f));
+    return (
+        sizeof(Real) == 8 ? Real(1.7976931348623157e308)
+                          : Real(3.40282346638528859812e38f));
 #endif
 }
 
@@ -214,8 +223,9 @@ MD_FN Real tinyNormal() {
 #if defined(__METAL_VERSION__)
     return (FLT_MIN);
 #else
-    return (sizeof(Real) == 8 ? Real(2.2250738585072014e-308)
-                              : Real(1.17549435082228751e-38f));
+    return (
+        sizeof(Real) == 8 ? Real(2.2250738585072014e-308)
+                          : Real(1.17549435082228751e-38f));
 #endif
 }
 

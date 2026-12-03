@@ -4662,7 +4662,8 @@ bool FatalConditionHandler::isSet = false;
 struct sigaction FatalConditionHandler::oldSigActions
     [sizeof(signalDefs) / sizeof(SignalDefs)] = {};
 stack_t FatalConditionHandler::oldSigStack = {};
-char FatalConditionHandler::altStackMem[FatalConditionHandler::altStackSize] = {};
+char FatalConditionHandler::altStackMem[FatalConditionHandler::altStackSize] =
+    {};
 
 #endif  // DOCTEST_PLATFORM_WINDOWS
 #endif  // DOCTEST_CONFIG_POSIX_SIGNALS || DOCTEST_CONFIG_WINDOWS_SEH

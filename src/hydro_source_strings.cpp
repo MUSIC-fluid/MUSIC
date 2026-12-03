@@ -222,9 +222,8 @@ void HydroSourceStrings::read_in_QCD_strings_and_partons() {
     if (std::isfinite(total_energy) && participants > 0.
         && total_energy > participants * Util::m_N) {
         beamRapidity = acosh(total_energy / (participants * Util::m_N));
-        music_message << "beam rapidity of the event = "
-                      << beamRapidity << " (from ecm: " << DATA.beam_rapidity
-                      << ")";
+        music_message << "beam rapidity of the event = " << beamRapidity
+                      << " (from ecm: " << DATA.beam_rapidity << ")";
         music_message.flush("info");
     }
     double minSigmaEta = std::numeric_limits<double>::infinity();
@@ -242,11 +241,9 @@ void HydroSourceStrings::read_in_QCD_strings_and_partons() {
         }
         minSigmaEta = std::min(minSigmaEta, it->sigma_eta);
     }
-    music_message << "tau_min = " << get_source_tau_min()
-                  << " fm/c.";
+    music_message << "tau_min = " << get_source_tau_min() << " fm/c.";
     music_message.flush("info");
-    music_message << "tau_max = " << get_source_tau_max()
-                  << " fm/c.";
+    music_message << "tau_max = " << get_source_tau_max() << " fm/c.";
     music_message.flush("info");
 
     double total_baryon_number = 0;

@@ -175,7 +175,8 @@ void Cell_info::OutputEvolutionDataXYEta(Fields &arena, double tau) {
                 // Entropy with other conserved charges ??
                 double enthropy = thermalVec[0] + thermalVec[2];  // [1/fm^4]
                 // e + P >= 0, = 0 only in empty cells
-                const double enthalpyDiv = std::max(enthropy, Util::tiny_normal);
+                const double enthalpyDiv =
+                    std::max(enthropy, Util::tiny_normal);
                 double trace_anomaly = thermalVec[0] - 3.0 * thermalVec[2];
 
                 double Wtautau = 0.0;
@@ -1564,7 +1565,7 @@ void Cell_info::check_conservation_law(
     // the flux through the grid faces since tau0
     // the outflow rate of arena (or arena_prev) at t
     const auto rateOf = [&](Fields &a, const std::vector<double> *faces,
-                                 double t, TJbVec &rate) {
+                            double t, TJbVec &rate) {
         if (faces != nullptr) {
             boundary_outflow_rate(*faces, a.nX(), a.nY(), a.nEta(), t, rate);
         } else {
@@ -1738,8 +1739,9 @@ void Cell_info::outflowRate(
             addFace(v, side == 0 ? eta_m : eta_p, 3, sign, dx * dy);
         } else {
             const double eta = DATA.etaAt(ieta);
-            addFace(v, eta, mu, sign,
-                    (mu == 1 ? tau * dy * deta : tau * dx * deta));
+            addFace(
+                v, eta, mu, sign,
+                (mu == 1 ? tau * dy * deta : tau * dx * deta));
         }
     }
 }
@@ -1836,13 +1838,14 @@ void Cell_info::Gubser_flow_check_file(Fields &arena, const double tau) {
                 pizz_analytic[i] - arena.Wmunu_[9][fieldIdx] * Util::hbarc));
             pizz_sum += fabs(pizz_analytic[i]);
         }
-        music_message << "Autocheck: T_diff = " << T_diff / std::max(T_sum, small_eps)
-                      << ", ux_diff = " << ux_diff / std::max(ux_sum, small_eps)
-                      << ", uy_diff = " << uy_diff / std::max(uy_sum, small_eps)
-                      << ", pixx_diff = " << pixx_diff / std::max(pixx_sum, small_eps)
-                      << ", pixy_diff = " << pixy_diff / std::max(pixy_sum, small_eps)
-                      << ", piyy_diff = " << piyy_diff / std::max(piyy_sum, small_eps)
-                      << ", pizz_diff = " << pizz_diff / std::max(pizz_sum, small_eps);
+        music_message
+            << "Autocheck: T_diff = " << T_diff / std::max(T_sum, small_eps)
+            << ", ux_diff = " << ux_diff / std::max(ux_sum, small_eps)
+            << ", uy_diff = " << uy_diff / std::max(uy_sum, small_eps)
+            << ", pixx_diff = " << pixx_diff / std::max(pixx_sum, small_eps)
+            << ", pixy_diff = " << pixy_diff / std::max(pixy_sum, small_eps)
+            << ", piyy_diff = " << piyy_diff / std::max(piyy_sum, small_eps)
+            << ", pizz_diff = " << pizz_diff / std::max(pizz_sum, small_eps);
         music_message.flush("info");
     }
 
@@ -2904,14 +2907,14 @@ void Cell_info::output_momentum_anisotropy_vs_etas(
         }
         lines[ieta][3] << endl;
 
-        lines[ieta][4] << scientific << setw(18) << setprecision(8) << eta
-                       << "  "
-                       << meanpT_est_num[0] * DATA.delta_x * DATA.delta_y
-                       << "  "
-                       << meanpT_est_num[1] * hbarc * DATA.delta_x
-                              * DATA.delta_y
-                       << "  " << meanpT_est_num[2] / std::max(meanpT_est_den[0], small_eps) << "  "
-                       << meanpT_est_num[3] / std::max(meanpT_est_den[0], small_eps) << endl;
+        lines[ieta][4]
+            << scientific << setw(18) << setprecision(8) << eta << "  "
+            << meanpT_est_num[0] * DATA.delta_x * DATA.delta_y << "  "
+            << meanpT_est_num[1] * hbarc * DATA.delta_x * DATA.delta_y << "  "
+            << meanpT_est_num[2] / std::max(meanpT_est_den[0], small_eps)
+            << "  "
+            << meanpT_est_num[3] / std::max(meanpT_est_den[0], small_eps)
+            << endl;
     }
     for (int ieta = 0; ieta < neta; ieta++) {
         of << lines[ieta][0].str();

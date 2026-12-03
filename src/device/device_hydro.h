@@ -116,8 +116,7 @@ class Backend {
         double eThreshold, void *out, size_t outBytes, std::string &err) = 0;
     //! kernelEdgeMaxRow for every (eta, x) row of the current slice
     virtual bool edgeMax(
-        int bandX, int bandY, void *out, size_t outBytes,
-        std::string &err) = 0;
+        int bandX, int bandY, void *out, size_t outBytes, std::string &err) = 0;
     //! the switches of the run (DeviceHydro::specKey); the CPU kernels
     //! read them at run time
     virtual bool specialize(const std::string &, std::string &) {
@@ -142,8 +141,8 @@ class Backend {
         const void *params, size_t paramBytes, size_t outBytes,
         std::string &err) {
         consKept_.resize(outBytes);
-        return (conservation(
-            params, paramBytes, consKept_.data(), outBytes, err));
+        return (
+            conservation(params, paramBytes, consKept_.data(), outBytes, err));
     }
     virtual bool conservationEnd(void *out, size_t outBytes, std::string &err) {
         if (outBytes != consKept_.size()) {
@@ -166,8 +165,7 @@ class DeviceHydro {
     //! evaluates them for each RK stage, the device adds them
     DeviceHydro(
         const InitData &DATA, const EOS &eos, double absErr, double relErr,
-        int maxIter, double vCritical,
-        std::shared_ptr<HydroSourceBase> source);
+        int maxIter, double vCritical, std::shared_ptr<HydroSourceBase> source);
     ~DeviceHydro();
 
     //! the device advances the fluid
@@ -206,8 +204,8 @@ class DeviceHydro {
     //! fills the cells of curr (and prev) within bandX (bandY) cells of
     //! the x (y) edges, and with bandEta > 0 the first and last bandEta
     //! eta slices
-    void syncShell(Fields &curr, Fields *prev, int bandX, int bandY,
-                   int bandEta);
+    void syncShell(
+        Fields &curr, Fields *prev, int bandX, int bandY, int bandEta);
     //! the values of the cells at the outflow faces of slice which (0:
     //! the current one, whose host Fields are curr; 1: the previous one) in
     //! the order of Cell_info::outflowFace, for boundary_outflow_rate:
@@ -261,7 +259,7 @@ class DeviceHydro {
   private:
     const InitData &DATA;
     const EOS &eos_;
-    mutable pretty_ostream music_message{std::string("🚀 DeviceHydro")};
+    mutable pretty_ostream music_message {std::string("🚀 DeviceHydro")};
     std::unique_ptr<music_device::Backend> backend_;
     std::shared_ptr<HydroSourceBase> source_;
     bool float_ = false;
@@ -359,8 +357,7 @@ class DeviceHydro {
     //! the cell at Fields index idx from s, component c at s[c stride + at]
     template <typename Real>
     void storeCell(
-        Fields &arena, int idx, const Real *s, size_t stride,
-        size_t at) const;
+        Fields &arena, int idx, const Real *s, size_t stride, size_t at) const;
     //! the cells gathered by Backend::fetchCells into arena
     template <typename Real>
     void downloadGathered(

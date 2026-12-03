@@ -331,9 +331,8 @@ double EOS_base::get_entropy(
     auto muQ = get_muQ(epsilon, rhob, rhoq, rhos);
     double rhobT, rhoQ, rhoS;
     get_densities_in_table(epsilon, rhob, rhoq, rhos, rhobT, rhoQ, rhoS);
-    auto f =
-        (epsilon + P - muB * rhobT - muS * rhoS - muQ * rhoQ)
-        / (std::max(T, 0.) + small_eps);
+    auto f = (epsilon + P - muB * rhobT - muS * rhoS - muQ * rhoQ)
+             / (std::max(T, 0.) + small_eps);
     return (std::max(small_eps, f));
 }
 

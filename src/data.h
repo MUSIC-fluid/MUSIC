@@ -30,7 +30,7 @@ typedef struct init_data {
                //!< 3: do calculation of thermal spectra only;
                //!< 4: do resonance decays only
 
-    std::string initName;    //!< filename for initial condition T^{\mu\nu}
+    std::string initName;     //!< filename for initial condition T^{\mu\nu}
     bool string_tilt_update;  //! 0 => default StringTransverseShift
                               //! 1 => strings are tilited
 
@@ -89,7 +89,7 @@ typedef struct init_data {
     double omega_rhob;  // fraction between tilted and shifted baryon density
                         // profile
 
-    int Initial_profile;    //! type of initial condition
+    int Initial_profile;     //! type of initial condition
     bool initializeEntropy;  //! flag to initial entropy or energy density
 
     int string_dump_mode;
@@ -176,7 +176,7 @@ typedef struct init_data {
     //! skip step for freeze out surface finder
     int fac_eta;
 
-    int alpha_max;     //!< dimension of TJb
+    int alpha_max;      //!< dimension of TJb
     bool turn_on_rhob;  //!< flag to include baryon current
 
     bool turn_on_QS;  //!< flag to include electric charge and strangeness
@@ -199,7 +199,7 @@ typedef struct init_data {
     bool turn_on_bulk_chem;  //!< flag to include bulk viscosity from chemical
                              //!< non-equilibrium
     bool turn_on_diff;       //!< flag to include net baryon diffusion
-    double shear_to_s;      //!< value of specific shear viscosity
+    double shear_to_s;       //!< value of specific shear viscosity
 
     double quest_revert_strength;
     //! 1: in dilute cells partial_tau u^i in sigma^{mu nu}, theta and Du^mu
@@ -362,7 +362,7 @@ typedef struct init_data {
     //! 0: all particles
     int particleSpectrumNumber;
 
-    int include_deltaf;       //!< flag to include shear delta f
+    int include_deltaf;        //!< flag to include shear delta f
     bool include_deltaf_qmu;   //!< flag to include diffusion delta f
     bool include_deltaf_bulk;  //!< flag to include bulk delta f
     bool deltaf_14moments;     //!< use delta f from 14 moment approxmation

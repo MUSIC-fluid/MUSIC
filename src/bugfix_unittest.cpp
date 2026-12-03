@@ -1850,8 +1850,8 @@ class FlowDependentSource : public HydroSourceBase {
     void get_hydro_energy_source(
         const double tau, const double x, const double y, const double eta_s,
         const FlowVec &u_mu, EnergyFlowVec &j_mu) const {
-        const double g = 0.8 * std::exp(-0.3 * (x * x + y * y) - eta_s * eta_s)
-                         / tau;
+        const double g =
+            0.8 * std::exp(-0.3 * (x * x + y * y) - eta_s * eta_s) / tau;
         j_mu[0] = g * (1. + 0.2 * u_mu[1] * u_mu[1]);
         j_mu[1] = 0.3 * g * (u_mu[1] - 0.1 * x);
         j_mu[2] = 0.3 * g * (u_mu[2] + 0.2 * y);
@@ -1860,8 +1860,9 @@ class FlowDependentSource : public HydroSourceBase {
     double get_hydro_rhob_source(
         const double tau, const double x, const double y, const double eta_s,
         const FlowVec &u_mu) const {
-        return (0.05 * std::exp(-0.4 * (x * x + y * y)) * u_mu[0] / tau
-                * std::cos(eta_s));
+        return (
+            0.05 * std::exp(-0.4 * (x * x + y * y)) * u_mu[0] / tau
+            * std::cos(eta_s));
     }
 };
 
@@ -1961,7 +1962,6 @@ TEST_CASE("Device kernels reproduce the ideal update of Advance") {
     }
 }
 
-
 namespace {
 //! the lumpy state of fillLumpyIdeal with a traceless, transverse
 //! W^{mu nu} and Pi of 10% of e; prev: the same with W, Pi and u changed
@@ -2000,17 +2000,18 @@ void fillLumpyViscous(Fields &arena, bool prev) {
                 W[7] = -0.06 * e * c * f;
                 W[8] = 0.02 * e * s * f;
                 const double u0sq = (*u[0]) * (*u[0]);
-                W[9] = ((2.
-                             * ((*u[1]) * (*u[2]) * W[5]
-                                + (*u[1]) * (*u[3]) * W[6]
-                                + (*u[2]) * (*u[3]) * W[8])
-                         - (u0sq - (*u[1]) * (*u[1])) * W[4]
-                         - (u0sq - (*u[2]) * (*u[2])) * W[7])
-                        / (u0sq - (*u[3]) * (*u[3])));
+                W[9] =
+                    ((2.
+                          * ((*u[1]) * (*u[2]) * W[5] + (*u[1]) * (*u[3]) * W[6]
+                             + (*u[2]) * (*u[3]) * W[8])
+                      - (u0sq - (*u[1]) * (*u[1])) * W[4]
+                      - (u0sq - (*u[2]) * (*u[2])) * W[7])
+                     / (u0sq - (*u[3]) * (*u[3])));
                 const int ij[3][3] = {{4, 5, 6}, {5, 7, 8}, {6, 8, 9}};
                 for (int m = 1; m < 4; m++) {
                     double t = 0.;
-                    for (int n = 1; n < 4; n++) t += W[ij[m - 1][n - 1]] * (*u[n]);
+                    for (int n = 1; n < 4; n++)
+                        t += W[ij[m - 1][n - 1]] * (*u[n]);
                     W[m] = t / (*u[0]);
                 }
                 double t = 0.;
@@ -2200,13 +2201,15 @@ TEST_CASE("Device kernels reproduce the update of Advance with sources") {
         for (int bi = 0; bi < 2; bi++) {
             CAPTURE(viscous);
             CAPTURE(bi);
-            InitData DATA = (viscous ? viscousDeviceParameters(bi == 1 ? 1 : 0)
-                                     : idealDeviceParameters(bi == 1, bi));
+            InitData DATA =
+                (viscous ? viscousDeviceParameters(bi == 1 ? 1 : 0)
+                         : idealDeviceParameters(bi == 1, bi));
             const auto run = [&](int backend, int gpuFloat,
                                  std::shared_ptr<HydroSourceBase> src) {
-                return (viscous
-                            ? runViscousSteps(DATA, 0, backend, gpuFloat, 4, src)
-                            : runIdealSteps(DATA, backend, gpuFloat, 4, src));
+                return (
+                    viscous
+                        ? runViscousSteps(DATA, 0, backend, gpuFloat, 4, src)
+                        : runIdealSteps(DATA, backend, gpuFloat, 4, src));
             };
             const auto host = run(0, 0, source);
             const auto dev = run(1, 0, source);
@@ -2243,9 +2246,8 @@ namespace {
 //! (deposited at tau = 0.81 fm/c)
 std::string writeDeviceTestStrings() {
     const char *root = std::getenv("HYDROPROGRAMPATH");
-    const std::string src =
-        std::string(root ? root : ".")
-        + "/tests/test_source_terms/strings_event_0.dat";
+    const std::string src = std::string(root ? root : ".")
+                            + "/tests/test_source_terms/strings_event_0.dat";
     std::ifstream in(src);
     REQUIRE(in.good());
     const std::string out = "device_test_strings.dat";
@@ -2414,8 +2416,9 @@ TEST_CASE("Device kernels reproduce the strings source of Advance") {
     const std::string file = writeDeviceTestStrings();
     for (int viscous = 0; viscous < 2; viscous++) {
         CAPTURE(viscous);
-        InitData DATA = (viscous ? viscousDeviceParameters(0)
-                                 : idealDeviceParameters(false, 0));
+        InitData DATA =
+            (viscous ? viscousDeviceParameters(0)
+                     : idealDeviceParameters(false, 0));
         DATA.initName = file;
         DATA.x_min = -1.7;
         DATA.y_min = -1.1;
@@ -2429,8 +2432,9 @@ TEST_CASE("Device kernels reproduce the strings source of Advance") {
         auto source = std::make_shared<HydroSourceStrings>(DATA);
         const auto run = [&](int backend, int gpuFloat,
                              std::shared_ptr<HydroSourceBase> src) {
-            return (viscous ? runViscousSteps(DATA, 0, backend, gpuFloat, 4, src)
-                            : runIdealSteps(DATA, backend, gpuFloat, 4, src));
+            return (
+                viscous ? runViscousSteps(DATA, 0, backend, gpuFloat, 4, src)
+                        : runIdealSteps(DATA, backend, gpuFloat, 4, src));
         };
         const auto host = run(0, 0, source);
         const auto dev = run(1, 0, source);
@@ -2482,8 +2486,9 @@ TEST_CASE("Device conservation sums reproduce check_conservation_law") {
                 CAPTURE(viscous);
                 CAPTURE(eosId);
                 CAPTURE(gpuFloat);
-                InitData DATA = (viscous ? viscousDeviceParameters(0)
-                                         : idealDeviceParameters(false, 0));
+                InitData DATA =
+                    (viscous ? viscousDeviceParameters(0)
+                             : idealDeviceParameters(false, 0));
                 DATA.gpu_backend = 1;
                 DATA.gpu_float = gpuFloat;
                 EOS eos(eosId);
@@ -2540,8 +2545,7 @@ TEST_CASE("Device conservation sums reproduce check_conservation_law") {
                 REQUIRE(lines[0].size() == 8);
                 double maxRel = 0.;
                 for (int k = 1; k < 8; k++) {
-                    const double scale =
-                        std::max(std::abs(lines[1][1]), 1e-30);
+                    const double scale = std::max(std::abs(lines[1][1]), 1e-30);
                     maxRel = std::max(
                         maxRel, std::abs(lines[0][k] - lines[1][k]) / scale);
                 }
@@ -2581,8 +2585,9 @@ TEST_CASE("Device outflow faces reproduce boundary_outflow_rate") {
                 CAPTURE(viscous);
                 CAPTURE(eosId);
                 CAPTURE(gpuFloat);
-                InitData DATA = (viscous ? viscousDeviceParameters(0)
-                                         : idealDeviceParameters(false, 0));
+                InitData DATA =
+                    (viscous ? viscousDeviceParameters(0)
+                             : idealDeviceParameters(false, 0));
                 DATA.gpu_backend = 1;
                 DATA.gpu_float = gpuFloat;
                 EOS eos(eosId);
@@ -2617,9 +2622,10 @@ TEST_CASE("Device outflow faces reproduce boundary_outflow_rate") {
                     evolve.deviceHydro()->outflowFaces(*fpCurr, 0);
                 const std::vector<double> facesPrev =
                     evolve.deviceHydro()->outflowFaces(*fpPrev, 1);
-                REQUIRE(facesCurr.size()
-                        == static_cast<size_t>(Cell_info::kOutflowVals)
-                               * Cell_info::outflowFaceCount(nx, ny, neta));
+                REQUIRE(
+                    facesCurr.size()
+                    == static_cast<size_t>(Cell_info::kOutflowVals)
+                           * Cell_info::outflowFaceCount(nx, ny, neta));
                 TJbVec rCurr, rPrev, hCurr, hPrev;
                 info.boundary_outflow_rate(facesCurr, nx, ny, neta, tau, rCurr);
                 info.boundary_outflow_rate(
@@ -2650,8 +2656,9 @@ TEST_CASE("Device copy of the current slice during a step equals syncHost") {
         for (int gpuFloat = 0; gpuFloat < 2; gpuFloat++) {
             CAPTURE(viscous);
             CAPTURE(gpuFloat);
-            InitData DATA = (viscous ? viscousDeviceParameters(0)
-                                     : idealDeviceParameters(false, 0));
+            InitData DATA =
+                (viscous ? viscousDeviceParameters(0)
+                         : idealDeviceParameters(false, 0));
             DATA.gpu_backend = 1;
             DATA.gpu_float = gpuFloat;
             EOS eos(9);
@@ -2841,8 +2848,9 @@ TEST_CASE("Device reads of tau_n during a step equal those after it") {
         for (int gpuFloat = 0; gpuFloat < 2; gpuFloat++) {
             CAPTURE(viscous);
             CAPTURE(gpuFloat);
-            InitData DATA = (viscous ? viscousDeviceParameters(0)
-                                     : idealDeviceParameters(false, 0));
+            InitData DATA =
+                (viscous ? viscousDeviceParameters(0)
+                         : idealDeviceParameters(false, 0));
             DATA.gpu_backend = 1;
             DATA.gpu_float = gpuFloat;
             EOS eos(9);
@@ -2884,8 +2892,7 @@ TEST_CASE("Device reads of tau_n during a step equal those after it") {
             // a tau the step did not compute them for: computed now
             dh->conservationAhead(false);
             // the eta window and the faces of tau_n during the next step
-            const std::vector<double> facesPrev =
-                dh->outflowFaces(*fpPrev, 1);
+            const std::vector<double> facesPrev = dh->outflowFaces(*fpPrev, 1);
             for (Fields *f : {fpCurr, fpPrev}) {
                 f->e_.fill(-1.);
                 f->u_[1].fill(-1.);
@@ -2903,17 +2910,15 @@ TEST_CASE("Device reads of tau_n during a step equal those after it") {
             evolve.syncHost(*fpCurr, *fpPrev);
             int nWindow = 0, nDiff = 0;
             for (int ieta = 0; ieta < DATA.neta; ieta++) {
-                const double eta =
-                    (static_cast<double>(ieta)) * DATA.delta_eta
-                    - DATA.eta_size / 2.0;
+                const double eta = (static_cast<double>(ieta)) * DATA.delta_eta
+                                   - DATA.eta_size / 2.0;
                 if (!(eta < 0.5 && eta > -0.5)) continue;
                 for (int iy = 0; iy < DATA.ny; iy++) {
                     for (int ix = 0; ix < DATA.nx; ix++) {
                         const int idx = window.getFieldIdx(ix, iy, ieta);
                         nWindow++;
                         if (!(window.e_[idx] == fpPrev->e_[idx])) nDiff++;
-                        if (!(window.u_[1][idx] == fpPrev->u_[1][idx]))
-                            nDiff++;
+                        if (!(window.u_[1][idx] == fpPrev->u_[1][idx])) nDiff++;
                     }
                 }
             }
@@ -2955,8 +2960,8 @@ TEST_CASE("Device kernels reproduce the update of Advance with the 4D EoS") {
                 (viscous ? viscousDeviceParameters(config == 0 ? 0 : 3)
                          : idealDeviceParameters(config == 1, config));
             const auto run = [&](int backend, int gpuFloat) {
-                return (viscous
-                            ? runViscousSteps(DATA, 20, backend, gpuFloat, 4)
+                return (
+                    viscous ? runViscousSteps(DATA, 20, backend, gpuFloat, 4)
                             : runIdealSteps(
                                   DATA, backend, gpuFloat, 4, nullptr, 20));
             };
@@ -3058,10 +3063,10 @@ TEST_CASE("Device kernels reproduce baryon diffusion and Pi_chem of Advance") {
                 CAPTURE(relE);
                 CAPTURE(relQ);
                 CAPTURE(relC);
-                MESSAGE("float: EoS " << eosId << " mode " << mode << " config "
-                                      << config << ": L1(e) " << relE
-                                      << ", L1(q) " << relQ << ", L1(Pi_chem) "
-                                      << relC);
+                MESSAGE(
+                    "float: EoS " << eosId << " mode " << mode << " config "
+                                  << config << ": L1(e) " << relE << ", L1(q) "
+                                  << relQ << ", L1(Pi_chem) " << relC);
                 // float: q^mu relaxes in tau_rho = 3 dtau here and its
                 // explicit update (with the q omega and q sigma terms)
                 // amplifies rounding in this rough state, on the host as
@@ -3106,21 +3111,21 @@ TEST_CASE("Device kernels reproduce the causality limiter of Advance") {
                 scale = std::max(scale, std::abs(host[i]));
             }
             for (size_t i = 0; i < host.size(); i++) {
-                maxRel =
-                    std::max(maxRel, std::abs(host[i] - dev[i]) / scale);
+                maxRel = std::max(maxRel, std::abs(host[i] - dev[i]) / scale);
                 effect = std::max(
                     effect, std::abs(host[i] - hostNoLimit[i]) / scale);
             }
             CAPTURE(maxRel);
             CAPTURE(effect);
-            CHECK(effect > 1e-4);    // the limiter acts
+            CHECK(effect > 1e-4);  // the limiter acts
             // rounding of the eigenvalues: <= 6e-14 of the largest value
             // after one step, growing about 2x per step in this strongly
             // limited state (8e-12 after 4)
             CHECK(maxRel < 1e-10);
-            MESSAGE("causality: EoS " << eosId << " config " << config
-                                      << ": max diff " << maxRel
-                                      << ", effect of the limiter " << effect);
+            MESSAGE(
+                "causality: EoS " << eosId << " config " << config
+                                  << ": max diff " << maxRel
+                                  << ", effect of the limiter " << effect);
         }
     }
     gLumpyWScale = 1.;

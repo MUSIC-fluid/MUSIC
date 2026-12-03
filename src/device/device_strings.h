@@ -267,14 +267,12 @@ MD_FN void stringEnergySource(
             it[kRTau0], it[kRTauForm], it[kRTauEndL], S[kStrTauCap]);
         if (exp_eta_s == Real(0.)) continue;
 
-        Real exp_xperp =
-            exp(-(x_dis * x_dis + y_dis * y_dis) / (Real(2.) * sigma_x * sigma_x));
-        Real cosh_perp =
-            (cosh(preEqFlowFactor_ * sqrt(x_dis * x_dis + y_dis * y_dis)
-                  / sigma_x));
-        Real sinh_perp =
-            (sinh(preEqFlowFactor_ * sqrt(x_dis * x_dis + y_dis * y_dis)
-                  / sigma_x));
+        Real exp_xperp = exp(
+            -(x_dis * x_dis + y_dis * y_dis) / (Real(2.) * sigma_x * sigma_x));
+        Real cosh_perp = (cosh(
+            preEqFlowFactor_ * sqrt(x_dis * x_dis + y_dis * y_dis) / sigma_x));
+        Real sinh_perp = (sinh(
+            preEqFlowFactor_ * sqrt(x_dis * x_dis + y_dis * y_dis) / sigma_x));
         Real phi_perp = atan2(y_dis, x_dis);
         Real e_local = exp_tau * exp_xperp * exp_eta_s * it[kRNorm];
         const Real y_string =
@@ -339,12 +337,15 @@ template <typename Real>
 MD_FN StrFlow<Real> stringFlow(MD_THREAD const Real *u_mu, Real eta_s) {
     const Real small_eps = Real(1e-16);
     StrFlow<Real> f;
-    const Real gamma_perp_flow = sqrt(Real(1.) + u_mu[1] * u_mu[1] + u_mu[2] * u_mu[2]);
+    const Real gamma_perp_flow =
+        sqrt(Real(1.) + u_mu[1] * u_mu[1] + u_mu[2] * u_mu[2]);
     f.y_perp_flow = acosh(gamma_perp_flow);
     f.y_long_flow = asinh(u_mu[3] / gamma_perp_flow) + eta_s;
     const Real u_perp_flow = sqrt(u_mu[1] * u_mu[1] + u_mu[2] * u_mu[2]);
-    f.cos_phi_flow = (u_perp_flow > small_eps ? u_mu[1] / u_perp_flow : Real(1.));
-    f.sin_phi_flow = (u_perp_flow > small_eps ? u_mu[2] / u_perp_flow : Real(0.));
+    f.cos_phi_flow =
+        (u_perp_flow > small_eps ? u_mu[1] / u_perp_flow : Real(1.));
+    f.sin_phi_flow =
+        (u_perp_flow > small_eps ? u_mu[2] / u_perp_flow : Real(0.));
     return f;
 }
 
@@ -353,10 +354,11 @@ template <typename Real>
 MD_FN Real stringPDotU(
     MD_THREAD const Real *u_mu, Real eta_s, Real y_dump, Real y_dump_perp,
     MD_THREAD const StrFlow<Real> &f) {
-    return (u_mu[0] * cosh(y_dump - eta_s) * cosh(y_dump_perp)
-            - u_mu[1] * sinh(y_dump_perp) * f.cos_phi_flow
-            - u_mu[2] * sinh(y_dump_perp) * f.sin_phi_flow
-            - u_mu[3] * sinh(y_dump - eta_s) * cosh(y_dump_perp));
+    return (
+        u_mu[0] * cosh(y_dump - eta_s) * cosh(y_dump_perp)
+        - u_mu[1] * sinh(y_dump_perp) * f.cos_phi_flow
+        - u_mu[2] * sinh(y_dump_perp) * f.sin_phi_flow
+        - u_mu[3] * sinh(y_dump - eta_s) * cosh(y_dump_perp));
 }
 
 //! HydroSourceStrings::get_hydro_rhob_source
@@ -397,8 +399,8 @@ MD_FN Real stringRhobSource(
             if ((side == 0 ? flag_left : flag_right) != 1) continue;
             Real eta_dis = eta_s - it[side == 0 ? kREtaBL : kREtaBR];
             if (fabs(eta_dis) <= skip_dis_eta) {
-                Real exp_eta =
-                    exp(-(eta_dis * eta_dis) / (Real(2.) * sigma_eta * sigma_eta));
+                Real exp_eta = exp(
+                    -(eta_dis * eta_dis) / (Real(2.) * sigma_eta * sigma_eta));
                 Real x_dis = x - it[side == 0 ? kRXl : kRXr];
                 if (fabs(x_dis) <= skip_dis_x) {
                     Real y_dis = y - it[side == 0 ? kRYl : kRYr];
@@ -414,7 +416,8 @@ MD_FN Real stringRhobSource(
                         if (fsmear != Real(0.)) {
                             Real rapidity_local = it[side == 0 ? kRYBL : kRYBR];
                             Real y_dump =
-                                ((Real(1.) - parton_quench_factor) * rapidity_local
+                                ((Real(1.) - parton_quench_factor)
+                                     * rapidity_local
                                  + parton_quench_factor * fl.y_long_flow);
                             Real y_dump_perp =
                                 parton_quench_factor * fl.y_perp_flow;
@@ -491,7 +494,8 @@ MD_FN Real stringRhoQSource(
             const Real exp_eta =
                 exp(-(eta_dis * eta_dis) / (Real(2.) * sigma_eta * sigma_eta));
             const Real exp_xperp =
-                exp(-(x_dis * x_dis + y_dis * y_dis) / (Real(2.) * sigma_x * sigma_x));
+                exp(-(x_dis * x_dis + y_dis * y_dis)
+                    / (Real(2.) * sigma_x * sigma_x));
             res += p_dot_u * exp_tau * exp_xperp * exp_eta * Qe;
         }
     }
