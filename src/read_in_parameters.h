@@ -15,6 +15,11 @@ void check_parameters(InitData &parameter_list, std::string input_file);
 void set_parameter(
     InitData &parameter_list, std::string parameter_name, double value);
 
+//! write filename as an input file listing every parameter that
+//! read_in_parameters looks up, with its default value (the input file
+//! made when MUSIC runs without one); DATA holds the defaults
+void writeDefaultInputFile(const InitData &DATA, const std::string &filename);
+
 //! the bookkeeping file of every run: music_parameters.dat
 std::string parameterFileName();
 //! write the parameters of the run: [input] every parameter looked up in

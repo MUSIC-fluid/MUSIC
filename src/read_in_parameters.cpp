@@ -34,8 +34,27 @@ InitData read_in_parameters(std::string input_file) {
     // when freezing out at a constant energy density) are 0, not garbage
     InitData parameter_list = InitData();
 
-    // this function reads in parameters
-    string tempinput;
+    // without an input file: write one with every parameter at its default
+    if (!Util::IsFile(input_file)) {
+        const std::string default_file =
+            input_file.empty() ? "input.default" : input_file;
+        if (input_file.empty()) {
+            music_message.warning("No input file name specified.");
+        } else {
+            music_message << "The input file " << input_file << " is absent.";
+            music_message.flush("warning");
+        }
+        // read an empty input, so that every parameter takes its default
+        {
+            std::ofstream empty_input(default_file.c_str());
+            empty_input << "EndOfData" << std::endl;
+        }
+        const InitData defaults = read_in_parameters(default_file);
+        writeDefaultInputFile(defaults, default_file);
+        music_message << "Wrote the default parameters to " << default_file;
+        music_message.flush("info");
+        exit(1);
+    }
 
     // echo_level controls the mount of
     // warning message output during the evolution
@@ -58,17 +77,13 @@ InitData read_in_parameters(std::string input_file) {
         (getParameter(input_file, "Initial_profile", 1));
 
     // dynamicGridDetermination
-    parameter_list.dynamicGridDetermination = false;
-    if (parameter_list.Initial_profile == 13
-        || parameter_list.Initial_profile == 131) {
-        int tempdynamicGridDetermination =
-            (getParameter(input_file, "dynamicGridDetermination", 1));
-        if (tempdynamicGridDetermination == 0) {
-            parameter_list.dynamicGridDetermination = false;
-        } else {
-            parameter_list.dynamicGridDetermination = true;
-        }
-    }
+    // (looked up for every profile, so that it is listed with the others)
+    const int tempdynamicGridDetermination =
+        getParameter(input_file, "dynamicGridDetermination", 1);
+    parameter_list.dynamicGridDetermination =
+        ((parameter_list.Initial_profile == 13
+          || parameter_list.Initial_profile == 131)
+         && tempdynamicGridDetermination != 0);
 
     // boost-invariant
     int temp_boost_invariant = getParameter(input_file, "boost_invariant", 1);
@@ -127,30 +142,22 @@ InitData read_in_parameters(std::string input_file) {
     // parameters for parameteric initial conditions
     //////////////////////////////////////////////////////////////////////////
     // Initial_Distribution_input_filename
-    string tempinitName = "initial/initial_ed.dat";
-    tempinput =
-        Util::StringFind4(input_file, "Initial_Distribution_input_filename");
-    if (tempinput != "empty") tempinitName.assign(tempinput);
-    parameter_list.initName.assign(tempinitName);
+    parameter_list.initName = Util::getStringParameter(
+        input_file, "Initial_Distribution_input_filename",
+        "initial/initial_ed.dat");
 
     // Initial_Distribution_Filename for TA
-    string tempinitName_TA = "initial/initial_TA.dat";
-    tempinput =
-        Util::StringFind4(input_file, "Initial_TA_Distribution_Filename");
-    if (tempinput != "empty") tempinitName_TA.assign(tempinput);
-    parameter_list.initName_TA.assign(tempinitName_TA);
+    parameter_list.initName_TA = Util::getStringParameter(
+        input_file, "Initial_TA_Distribution_Filename",
+        "initial/initial_TA.dat");
     // Initial_Distribution_Filename for TB
-    string tempinitName_TB = "initial/initial_TB.dat";
-    tempinput =
-        Util::StringFind4(input_file, "Initial_TB_Distribution_Filename");
-    if (tempinput != "empty") tempinitName_TB.assign(tempinput);
-    parameter_list.initName_TB.assign(tempinitName_TB);
+    parameter_list.initName_TB = Util::getStringParameter(
+        input_file, "Initial_TB_Distribution_Filename",
+        "initial/initial_TB.dat");
     // Initial_Distribution_Filename for participant list
-    string tempinitName_part = "initial/participantList.dat";
-    tempinput =
-        Util::StringFind4(input_file, "Initial_participantList_Filename");
-    if (tempinput != "empty") tempinitName_part.assign(tempinput);
-    parameter_list.initName_participants.assign(tempinitName_part);
+    parameter_list.initName_participants = Util::getStringParameter(
+        input_file, "Initial_participantList_Filename",
+        "initial/participantList.dat");
 
     parameter_list.nucleonWidth =
         (getParameter(input_file, "nucleon_width", 0.5));
@@ -205,11 +212,9 @@ InitData read_in_parameters(std::string input_file) {
     // Parameters for AMPT initial conditions
     //////////////////////////////////////////////////////////////////////////
     // Initial_Distribution_AMPT_filename for AMPT
-    string tempinitName_AMPT = "initial/initial_AMPT.dat";
-    tempinput =
-        Util::StringFind4(input_file, "Initial_Distribution_AMPT_filename");
-    if (tempinput != "empty") tempinitName_AMPT.assign(tempinput);
-    parameter_list.initName_AMPT.assign(tempinitName_AMPT);
+    parameter_list.initName_AMPT = Util::getStringParameter(
+        input_file, "Initial_Distribution_AMPT_filename",
+        "initial/initial_AMPT.dat");
 
     //////////////////////////////////////////////////////////////////////////
     // Hydro Parameters
@@ -304,11 +309,14 @@ InitData read_in_parameters(std::string input_file) {
     parameter_list.use_rhoQS_to_rhoB_ratios =
         (getFlag(input_file, "use_rhoQS_to_rhoB_ratios", 0)
          || getFlag(input_file, "use_BQ_ratios", 0));
+    // (looked up in any case, so that they are listed with the others)
+    const double ratio_q = getParameter(input_file, "ratio_q", 0.4);
+    const double ratio_s = getParameter(input_file, "ratio_s", 0.);
     parameter_list.ratio_q = 0.4;
     parameter_list.ratio_s = 0.;
     if (parameter_list.use_rhoQS_to_rhoB_ratios) {
-        parameter_list.ratio_q = getParameter(input_file, "ratio_q", 0.4);
-        parameter_list.ratio_s = getParameter(input_file, "ratio_s", 0.);
+        parameter_list.ratio_q = ratio_q;
+        parameter_list.ratio_s = ratio_s;
     }
 
     // Runge_Kutta_order:  must be 1 or 2
@@ -593,34 +601,37 @@ InitData read_in_parameters(std::string input_file) {
 
     // T_freeze: freeze out temperature
     // only used with use_eps_for_freeze_out = 0
-    double epsilonFreeze = 0.;
+    // (both sets are looked up, so that they are listed with the others)
+    const double TFO = getParameter(input_file, "T_freeze", 0.12);
+    // epsilon_freeze: freeze-out energy density in GeV/fm^3
+    // only used with use_eps_for_freeze_out = 1
+    // allow multiple parameter names for backward compitibility
+    double epsilonFreeze =
+        (getParameter(input_file, "epsilon_freeze", 0.18));  // GeV/fm^3
+    epsilonFreeze = (getParameter(
+        input_file, "eps_freeze_max",
+        epsilonFreeze));  // GeV/fm^3
+    epsilonFreeze = (getParameter(
+        input_file, "eps_switch",
+        epsilonFreeze));  // GeV/fm^3
+    // ensure "eps_switch" is the last to be assigned to epsilonFreeze
+    const int N_freeze_out = getParameter(input_file, "N_freeze_out", 1);
     if (!parameter_list.useEpsFO) {
-        parameter_list.TFO = getParameter(input_file, "T_freeze", 0.12);
+        parameter_list.TFO = TFO;
         // only one freeze-out is allowed
         parameter_list.N_freeze_out = 1;
+        epsilonFreeze = 0.;
     } else {
-        // epsilon_freeze: freeze-out energy density in GeV/fm^3
-        // only used with use_eps_for_freeze_out = 1
-        // allow multiple parameter names for backward compitibility
-        epsilonFreeze =
-            (getParameter(input_file, "epsilon_freeze", 0.18));  // GeV/fm^3
-        epsilonFreeze = (getParameter(
-            input_file, "eps_freeze_max",
-            epsilonFreeze));  // GeV/fm^3
-        epsilonFreeze = (getParameter(
-            input_file, "eps_switch",
-            epsilonFreeze));  // GeV/fm^3
-        // ensure "eps_switch" is the last to be assigned to epsilonFreeze
-        parameter_list.N_freeze_out =
-            (getParameter(input_file, "N_freeze_out", 1));
+        parameter_list.N_freeze_out = N_freeze_out;
     }
     parameter_list.epsFO_low =
         getParameter(input_file, "epsFO_low", 0.05);  // GeV/fm^3
+    const double eps_freeze_min =
+        getParameter(input_file, "eps_freeze_min", 0.18);
     if (parameter_list.N_freeze_out > 1) {
         parameter_list.eps_freeze_max =
             (getParameter(input_file, "eps_freeze_max", 0.18));
-        parameter_list.eps_freeze_min =
-            (getParameter(input_file, "eps_freeze_min", 0.18));
+        parameter_list.eps_freeze_min = eps_freeze_min;
     } else {
         parameter_list.eps_freeze_min = epsilonFreeze;
         parameter_list.eps_freeze_max = epsilonFreeze;
@@ -630,10 +641,8 @@ InitData read_in_parameters(std::string input_file) {
     parameter_list.freezeOutTauStartMax =
         (getParameter(input_file, "freeze_out_tau_start_max", 2.));
 
-    string temp_freeze_list_filename = "eps_freeze_list_s95p_v1.dat";
-    tempinput = Util::StringFind4(input_file, "freeze_list_filename");
-    if (tempinput != "empty") temp_freeze_list_filename.assign(tempinput);
-    parameter_list.freeze_list_filename.assign(temp_freeze_list_filename);
+    parameter_list.freeze_list_filename = Util::getStringParameter(
+        input_file, "freeze_list_filename", "eps_freeze_list_s95p_v1.dat");
 
     int temp_freeze_surface_binary =
         (getParameter(input_file, "freeze_surface_in_binary", 1));
@@ -980,11 +989,8 @@ void check_parameters(InitData &parameter_list, std::string input_file) {
     // initial-condition and source code also check it after changing dx
     bool reset_dtau_use_CFL_condition = true;
     {
-        int temp_CFL_condition = 1;
-        string tempinput =
-            Util::StringFind4(input_file, "reset_dtau_use_CFL_condition");
-        if (tempinput != "empty")
-            istringstream(tempinput) >> temp_CFL_condition;
+        const int temp_CFL_condition =
+            getParameter(input_file, "reset_dtau_use_CFL_condition", 1);
         if (temp_CFL_condition == 0) reset_dtau_use_CFL_condition = false;
     }
     parameter_list.resetDtau = reset_dtau_use_CFL_condition;
@@ -1179,6 +1185,41 @@ static std::vector<std::string> inputFileEntries(
         names.push_back(name);
     }
     return (names);
+}
+
+void writeDefaultInputFile(const InitData &DATA, const std::string &filename) {
+    std::ofstream out(filename.c_str());
+    if (!out) {
+        music_message << "can not write the default input file " << filename;
+        music_message.flush("error");
+        exit(1);
+    }
+    out << "# MUSIC input parameters with their default values";
+#ifdef GIT_COMMIT_HASH
+    out << " (commit " << GIT_COMMIT_HASH << ")";
+#endif
+    out << "\n# Descriptions: utilities/music_parameters_dict.py\n";
+    // the grid counts are commented out: a count given in the input also
+    // caps the grid that the string sources size (Initial_profile 13, 131)
+    const char *gridNames[3] = {
+        "grid_size_in_x", "grid_size_in_y", "grid_size_in_eta"};
+    const int gridCounts[3] = {DATA.nx, DATA.ny, DATA.neta};
+    for (const auto &l : Util::parameterLookups()) {
+        const std::string name = Util::convert_to_lowercase(l.name);
+        int axis = -1;
+        for (int i = 0; i < 3; i++)
+            if (name == gridNames[i]) axis = i;
+        if (axis >= 0) {
+            out << "# " << l.name << " " << gridCounts[axis]
+                << "  # default; when given, it caps the string-source grid\n";
+        } else if (
+            l.source == Util::ParameterLookup::kDefault && l.defaultKnown) {
+            out << l.name << " " << l.value << "\n";
+        } else {
+            out << "# " << l.name << " (no default)\n";
+        }
+    }
+    out << "EndOfData\n";
 }
 
 void writeParameterFile(

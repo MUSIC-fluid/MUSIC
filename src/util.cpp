@@ -147,6 +147,15 @@ double getParameter(
     return (paramVal);
 }
 
+string getStringParameter(
+    const string &paramFileName, const string &paramName,
+    const string &defaultValue) {
+    const string tempinput = Util::StringFind4(paramFileName, paramName);
+    if (tempinput != "empty") return (tempinput);
+    recordDefault(paramName, defaultValue);
+    return (defaultValue);
+}
+
 // support comments in the parameters file
 // comments need to start with #
 // case-insensitive

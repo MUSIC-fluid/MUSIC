@@ -45,6 +45,10 @@ int getParameter(
     std::string paramFileName, std::string paramName, int defaultValue);
 double getParameter(
     std::string paramFileName, std::string paramName, double defaultValue);
+//! a string parameter: its value in the input file, or defaultValue
+std::string getStringParameter(
+    const std::string &paramFileName, const std::string &paramName,
+    const std::string &defaultValue);
 std::string StringFind4(std::string file_name, std::string str_in);
 
 //! one parameter looked up with StringFind4 (and getParameter), for the
