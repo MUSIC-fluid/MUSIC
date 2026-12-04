@@ -25,13 +25,31 @@ EMEmission::EMEmission(const InitData &data) : data_(data) {
     auto parameters = std::make_shared<ParameterReader>();
     parameters->readFromFile(data_.emission_parameter_file);
     parameters->setVal("hydro_flag", static_cast<int>(HydroReadMode::Music));
-    includeViscosity_ = parameters->getVal("HydroinfoVisflag", 1) == 1.;
-    tauMin_ = parameters->getVal("tau_start");
-    tauMax_ = parameters->getVal("tau_end");
-    if (!std::isfinite(tauMin_) || !std::isfinite(tauMax_) || tauMin_ < 0.
-        || tauMax_ < tauMin_) {
-        throw std::invalid_argument("Invalid EM emission proper-time window.");
-    }
+    // The photon package uses these bounds for its differential output bins.
+    // The stream itself accepts every hydro slice through the end of evolution.
+    parameters->setVal("tau_start", data_.tau0);
+    parameters->setVal(
+        "tau_end", data_.tau0 + (data_.nt + 0.5) * data_.delta_tau);
+    parameters->setVal("T_sw_low", data_.EM_Rate_T_sw);
+    parameters->setVal("T_sw_high", data_.EM_Rate_T_sw_high);
+    parameters->setVal("HydroinfoVisflag", data_.EM_include_viscosity);
+    parameters->setVal("turn_on_muB", data_.EM_turn_on_muB);
+    parameters->setVal("enable_polyakov_suppression", 0);
+    parameters->setVal("turn_off_transverse_flow", 0);
+    parameters->setVal("photon_q_i", data_.EM_photon_q_i);
+    parameters->setVal("photon_q_f", data_.EM_photon_q_f);
+    parameters->setVal("photon_y_i", data_.EM_photon_y_i);
+    parameters->setVal("photon_y_f", data_.EM_photon_y_f);
+    parameters->setVal("dilepton_mass_i", data_.EM_dilepton_mass_i);
+    parameters->setVal("dilepton_mass_f", data_.EM_dilepton_mass_f);
+    parameters->setVal("dilepton_y_i", data_.EM_dilepton_y_i);
+    parameters->setVal("dilepton_y_f", data_.EM_dilepton_y_f);
+    parameters->setVal("dileptonType", data_.EM_dileptonType);
+    parameters->setVal("np", data_.EM_np);
+    parameters->setVal("nphi", data_.EM_nphi);
+    parameters->setVal("nrapidity", data_.EM_nrapidity);
+    parameters->setVal("nMInv", data_.EM_nMInv);
+    parameters->setVal("norder", data_.EM_norder);
 
     if (data_.boost_invariant) {
         const double count = parameters->getVal("neta");
@@ -65,24 +83,12 @@ EMEmission::EMEmission(const InitData &data) : data_(data) {
     emission_.reset(new PhotonEmission(parameters));
 }
 
-bool EMEmission::inTimeWindow(double tau) const {
-    // Use the same sampled-time cut as the standalone MUSIC integrator.
-    constexpr double timeTolerance = 1e-6;  // fm/c
-    return tau >= tauMin_ - timeTolerance && tau <= tauMax_ + timeTolerance;
-}
-
-bool EMEmission::needsFrame(double tau) const {
-    return steps_ == 0 && inTimeWindow(tau);
-}
+bool EMEmission::needsFrame() const { return steps_ == 0; }
 
 void EMEmission::addStep(
     const Fields &fields, const EOS &eos, Cell_info &grid, double tau,
     double dt) {
-    if (!inTimeWindow(tau)) {
-        flushFrame();
-        return;
-    }
-    if (steps_ == 0) {
+    if (needsFrame()) {
         frameTau_ = tau;
         sampleFrame(fields, eos, grid);
     }
@@ -124,7 +130,8 @@ void EMEmission::sampleFrame(
                 cell.temperature = thermal[6] * Util::hbarc;  // GeV
                 if (!emission_->acceptsMusicTemperature(cell.temperature))
                     continue;
-                if (data_.turn_on_rhob) cell.muB = thermal[7] * Util::hbarc;
+                if (data_.EM_turn_on_muB && data_.turn_on_rhob)
+                    cell.muB = thermal[7] * Util::hbarc;
 
                 const double enthalpy = e + thermal[2];  // fm^-4
                 const double norm = std::max(enthalpy, Util::tiny_normal);
@@ -136,7 +143,7 @@ void EMEmission::sampleFrame(
                 cell.uz =
                     fields.u_[3][idx] * coshEta + fields.u_[0][idx] * sinhEta;
 
-                if (includeViscosity_ && data_.turn_on_shear) {
+                if (data_.EM_include_viscosity && data_.turn_on_shear) {
                     ShearVisVecLRF pi;
                     grid.get_LRF_shear_stress_tensor(fields, idx, eta, pi);
                     cell.pi11 = pi[0] / norm;
@@ -145,7 +152,7 @@ void EMEmission::sampleFrame(
                     cell.pi22 = pi[3] / norm;
                     cell.pi23 = pi[4] / norm;
                 }
-                if (includeViscosity_ && data_.turn_on_bulk)
+                if (data_.EM_include_viscosity && data_.turn_on_bulk)
                     cell.bulkPi = fields.piBulk_[idx] / norm;
 
                 samples_.push_back(

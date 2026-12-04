@@ -18,7 +18,7 @@ class EMEmission {
   public:
     explicit EMEmission(const InitData &data);
 
-    bool needsFrame(double tau) const;
+    bool needsFrame() const;
     void addStep(
         const Fields &fields, const EOS &eos, Cell_info &grid, double tau,
         double dt);
@@ -34,8 +34,6 @@ class EMEmission {
 
     const InitData &data_;
     std::unique_ptr<PhotonEmission> emission_;
-    bool includeViscosity_;
-    double tauMin_, tauMax_;
     std::vector<double> eta_, etaWeight_;
 
     int steps_ = 0;
@@ -43,7 +41,6 @@ class EMEmission {
     double timeVolume_ = 0.;
     std::vector<Sample> samples_;
 
-    bool inTimeWindow(double tau) const;
     void sampleFrame(const Fields &fields, const EOS &eos, Cell_info &grid);
 };
 

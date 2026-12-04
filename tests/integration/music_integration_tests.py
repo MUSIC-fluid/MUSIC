@@ -1820,24 +1820,35 @@ def test_emission(r):
     template = os.path.join(r.photon_source, "parameters.dat")
     check(os.path.isdir(rates) and os.path.isfile(template),
           "missing photon parameters or rate tables")
-    settings = {
+    acceptance = {
         "np": 4, "nphi": 12, "nrapidity": 3, "nMInv": 3, "norder": 3,
-        "photon_y_i": -0.5, "photon_y_f": 0.5, "neta": 10,
-        "tau_start": 0.61, "tau_end": 0.68, "dTau": 0.02,
-        "Xmin": -5., "Ymin": -5., "dx": 1., "dy": 1.,
+        "photon_q_i": 0.3, "photon_q_f": 2.6,
+        "photon_y_i": -0.5, "photon_y_f": 0.5,
+        "dilepton_mass_i": 0.5, "dilepton_mass_f": 2.,
+        "dilepton_y_i": -0.35, "dilepton_y_f": 0.65, "dileptonType": 1,
     }
+    settings = dict(
+        acceptance, neta=10, tau_start=0.6, tau_end=0.68, dTau=0.02,
+        Xmin=-5., Ymin=-5., dx=1., dy=1., T_sw_low=0.165)
 
-    def setup(directory, parameter_file):
+    def setup(directory, parameter_file, settings):
         os.symlink(rates, os.path.join(directory, "ph_rates"))
+        overrides = dict(settings)
         target = os.path.join(directory, parameter_file)
         with open(template) as src, open(target, "w") as dst:
             for line in src:
                 key = line.partition("#")[0].partition("=")[0].strip()
-                dst.write("{} = {}\n".format(key, settings[key])
-                          if key in settings else line)
+                if key in overrides:
+                    value = overrides.pop(key)
+                    if value is not None:
+                        dst.write("{} = {}\n".format(key, value))
+                else:
+                    dst.write(line)
+            for key, value in overrides.items():
+                dst.write("{} = {}\n".format(key, value))
 
     def run_reference(directory, evolution):
-        setup(directory, "parameters.dat")
+        setup(directory, "parameters.dat", settings)
         results = os.path.join(directory, "results")
         os.mkdir(results)
         evolution.tofile(os.path.join(results, "evolution_all_xyeta.dat"))
@@ -1867,7 +1878,13 @@ def test_emission(r):
 
     def run_hydro(name, boost_invariant, **overrides):
         directory = r.workdir("emission_" + name)
-        setup(directory, "em_parameters.dat")
+        # These standalone settings must not restrict or change MUSIC emission.
+        # Also exercise construction when the photon file omits time bounds.
+        setup(directory, "em_parameters.dat", dict(
+            HydroinfoVisflag=0, turn_on_muB=0, turn_off_transverse_flow=1,
+            enable_polyakov_suppression=1, T_sw_low=0.180, T_sw_high=0.180,
+            tau_start=10. if name == "fine" else None,
+            tau_end=11. if name == "fine" else None))
         x = np.arange(-5., 6.)
         e, ux = gaussian_fireball(x, x, None, e0=11., R=0.95, ux0=0.12)
         zero = np.zeros_like(e)
@@ -1883,8 +1900,10 @@ def test_emission(r):
             Eta_grid_size=0. if boost_invariant else 1.6, Eta_plateau_size=1.,
             Viscosity_Flag_Yes_1_No_0=1, Include_Shear_Visc_Yes_1_No_0=1,
             Shear_to_S_ratio=0.12, Include_Bulk_Visc_Yes_1_No_0=1,
-            output_emission=1, emission_parameter_file="em_parameters.dat",
+            turn_on_EM_emission=1, emission_parameter_file="em_parameters.dat",
+            EM_Rate_T_sw=settings["T_sw_low"],
             output_evolution_e_cut=0.02)
+        params.update({"EM_" + k: v for k, v in acceptance.items()})
         params.update(overrides)
         log, _, _ = r.run(directory, params)
         check(os.path.isfile(os.path.join(directory, "em_parameters.dat")),
@@ -1892,6 +1911,17 @@ def test_emission(r):
         return directory, log
 
     fine, _ = run_hydro("fine", False, output_evolution_data=2)
+    replay, _, effective = _read_parameter_file(fine)
+    replay = {key.lower(): value for key, value in replay}
+    for key, value in acceptance.items():
+        name = "EM_" + key
+        check(float(replay[name.lower()]) == value
+              and float(effective[name]) == value, name + " is not replayable")
+    for name in ("EM_include_viscosity", "EM_turn_on_muB"):
+        check(replay[name.lower()] == "1" and effective[name] == "1",
+              name + " defaults to off")
+    check(float(effective["EM_Rate_T_sw_high"]) == settings["T_sw_low"],
+          "EM default should switch sharply at EM_Rate_T_sw")
     history = np.fromfile(os.path.join(fine, "evolution_all_xyeta.dat"),
                           dtype=np.float32)
     reference = r.workdir("emission_disk_fine")
@@ -1913,13 +1943,13 @@ def test_emission(r):
     header = history[:17]
     rows = history[17:].reshape(-1, int(header[15]))
     by_index = {tuple(map(int, row[:4])): row for row in rows}
-    starts = (1, 0, 0, 0)  # tau_start excludes the initial frame at 0.60
-    sizes = (4, 11, 11, 5)
+    sizes = (5, 11, 11, 5)
+    check(np.array_equal(np.unique(rows[:, 0]), np.arange(sizes[0])),
+          "the reference must contain all hydro frames")
     expanded = []
-    for offsets in np.ndindex(sizes):
-        index = tuple(start + i for start, i in zip(starts, offsets))
-        blocks = tuple(i // s * s for i, s in zip(offsets, strides))
-        rep = (starts[0] + blocks[0],) + tuple(
+    for index in np.ndindex(sizes):
+        blocks = tuple(i // s * s for i, s in zip(index, strides))
+        rep = (blocks[0],) + tuple(
             b + (min(s, n - b) - 1) // 2
             for b, s, n in zip(blocks[1:], strides[1:], sizes[1:]))
         if rep in by_index:
@@ -1938,13 +1968,21 @@ def test_emission(r):
 
     # At eta=0 with the same grid and eta quadrature the legacy 2D reader
     # and the streaming path must agree in the boost-invariant limit.
-    settings["tau_start"] = 0.62  # align the legacy interpolation grid
     bi, _ = run_hydro("boost_invariant", True, output_evolution_data=2,
                       emission_every_N_eta=4)
     reference = r.workdir("emission_disk_boost_invariant")
     run_reference(reference, np.fromfile(
         os.path.join(bi, "evolution_all_xyeta.dat"), dtype=np.float32))
     compare_spectra(bi, reference, "boost invariant")
+
+    # An explicit upper switching temperature and an equilibrium-only run
+    # should also propagate from MUSIC to the photon package.
+    blend, _ = run_hydro("blend", False, EM_Rate_T_sw_high=0.175,
+                         EM_include_viscosity=0)
+    settings.update(T_sw_high=0.175, HydroinfoVisflag=0)
+    reference = r.workdir("emission_disk_blend")
+    run_reference(reference, history)
+    compare_spectra(blend, reference, "3D blend without viscous corrections")
 
 
 TESTS = [

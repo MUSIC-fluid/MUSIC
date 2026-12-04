@@ -119,8 +119,9 @@ Add these settings before `EndOfData` in a MUSIC input for mode 1 or 2.
 Each emission stride defaults to 1.
 
 ```text
-output_emission 1
+turn_on_EM_emission 1
 emission_parameter_file parameters.dat
+EM_Rate_T_sw 0.180
 emission_every_N_timesteps 4
 emission_every_N_x 2
 emission_every_N_y 2
@@ -136,12 +137,12 @@ works. Set `HYDROPROGRAMPATH` to the MUSIC repository path if the EoS requires
 tables. Run
 `/path/to/MUSIC/build/emission/src/MUSIChydro music_input`. A completed hydro run
 writes the package's thermal photon and dilepton spectra and harmonics to
-`results/`. MUSIC records the emission strides and parameter-file path in
+`results/`. MUSIC records the emission settings and photon parameter-file path in
 `music_parameters.dat`. Keep the photon parameter file with it to replay the run.
 
 The stride controls the emission quadrature on the current hydro grid.
 MUSIC samples the hydro cell nearest the center of each spatial block
-and uses the first eligible hydro slice in each time block. A sample carries
+and uses the first hydro slice in each time block. A sample carries
 the four-volume of its block, including the Milne factor `tau` and the actual size
 of any partial block. The emission accumulator retains at most one sampled
 slice. Estimate the effect of the sampling approximation by comparing with
@@ -149,9 +150,24 @@ smaller strides. For boost-invariant evolution, the photon package's
 `neta`, `eta_i` and `eta_f` set the rapidity quadrature. In 3+1D,
 `emission_every_N_eta` controls sampling along the hydro `eta_s` axis.
 
-The photon parameter file sets the emission time window `tau_start` to
-`tau_end`, temperature cuts, rate options, and momentum grids. MUSIC
-supplies the spatial and temporal lattice, so `Xmin`, `Ymin`, `dx`, `dy`
-and `dTau` from the photon parameter file do not set the sampling grid.
+MUSIC samples the full evolution and supplies the time bounds for differential
+output. The photon parameter file supplies the rate-table settings and the
+package's temperature cuts. MUSIC uses its own spatial and temporal grid for
+sampling.
+
+| MUSIC setting | What it controls |
+| --- | --- |
+| `EM_Rate_T_sw` | QGP–hadron-gas switching temperature in GeV. Defaults to 0.180. |
+| `EM_Rate_T_sw_high` | Upper end of an optional linear blend. The default, 0, uses `EM_Rate_T_sw` for a sharp switch. Both effective temperatures must be between 0.140 and 0.180 GeV. |
+| `EM_include_viscosity`, `EM_turn_on_muB` | Include the viscous stresses and baryon chemical potential supplied by MUSIC. Both default to 1. |
+| `EM_photon_q_i`, `EM_photon_q_f` | Transverse momentum bounds in GeV for photons and dileptons. |
+| `EM_photon_y_i`, `EM_photon_y_f` | Photon momentum rapidity bounds. |
+| `EM_dilepton_y_i`, `EM_dilepton_y_f` | Dilepton momentum rapidity bounds. |
+| `EM_dilepton_mass_i`, `EM_dilepton_mass_f`, `EM_dileptonType` | Dilepton invariant mass bounds in GeV and lepton species, electron (0) or muon (1). |
+| `EM_np`, `EM_nphi`, `EM_nrapidity`, `EM_nMInv`, `EM_norder` | Transverse momentum and azimuth nodes, photon rapidity and dilepton mass points, and the number of Fourier orders including zero. |
+
+The in-memory mode uses MUSIC's transverse flow and disables Polyakov-loop
+suppression. These choices and the MUSIC settings above take precedence over
+their counterparts in the photon parameter file.
 See [the validation report](doc/emission_streaming.md) for the interface
 conventions and a reproducible comparison with the standalone integrator.

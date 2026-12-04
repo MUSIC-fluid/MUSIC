@@ -434,7 +434,7 @@ int Evolve::EvolveIt(
                 }
             }
 #ifdef MUSIC_WITH_PHOTON_EMISSION
-            if (emission && emission->needsFrame(tau)
+            if (emission && emission->needsFrame()
                 && !deviceHydro_->hostCurrent()) {
                 syncCurrDuringStep = true;
             }

@@ -294,12 +294,30 @@ typedef struct init_data {
     //! flag to store hydro evolution in memory for jetscape
     bool store_hydro_info_in_memory;
 
-    bool output_emission = false;
+    bool turn_on_EM_emission = false;
     std::string emission_parameter_file = "parameters.dat";
     int emission_every_N_timesteps = 1;
     int emission_every_N_x = 1;
     int emission_every_N_y = 1;
     int emission_every_N_eta = 1;
+    double EM_Rate_T_sw = 0.180;       // GeV
+    double EM_Rate_T_sw_high = 0.180;  // defaults to EM_Rate_T_sw
+    bool EM_include_viscosity = true;
+    bool EM_turn_on_muB = true;
+    double EM_photon_q_i = 0.2;  // GeV
+    double EM_photon_q_f = 4.0;
+    double EM_photon_y_i = 0.;
+    double EM_photon_y_f = 0.;
+    double EM_dilepton_mass_i = 1.0;  // GeV
+    double EM_dilepton_mass_f = 3.0;
+    double EM_dilepton_y_i = 0.;
+    double EM_dilepton_y_f = 1.0;
+    int EM_dileptonType = 0;  // electron (0), muon (1)
+    int EM_np = 20;
+    int EM_nphi = 40;
+    int EM_nrapidity = 1;
+    int EM_nMInv = 11;
+    int EM_norder = 10;
 
     //! decide whether to output files for movie
     bool output_movie_flag;

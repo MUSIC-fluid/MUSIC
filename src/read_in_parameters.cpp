@@ -508,7 +508,8 @@ InitData read_in_parameters(std::string input_file) {
 
     parameter_list.store_hydro_info_in_memory =
         getFlag(input_file, "store_hydro_info_in_memory", 0);
-    parameter_list.output_emission = getFlag(input_file, "output_emission", 0);
+    parameter_list.turn_on_EM_emission =
+        getFlag(input_file, "turn_on_EM_emission", 0);
     parameter_list.emission_parameter_file = Util::getStringParameter(
         input_file, "emission_parameter_file", "parameters.dat");
     parameter_list.emission_every_N_timesteps =
@@ -519,6 +520,45 @@ InitData read_in_parameters(std::string input_file) {
         getParameter(input_file, "emission_every_N_y", 1);
     parameter_list.emission_every_N_eta =
         getParameter(input_file, "emission_every_N_eta", 1);
+    parameter_list.EM_Rate_T_sw =
+        getParameter(input_file, "EM_Rate_T_sw", parameter_list.EM_Rate_T_sw);
+    parameter_list.EM_Rate_T_sw_high =
+        getParameter(input_file, "EM_Rate_T_sw_high", 0.0);
+    if (parameter_list.EM_Rate_T_sw_high == 0.)
+        parameter_list.EM_Rate_T_sw_high = parameter_list.EM_Rate_T_sw;
+    parameter_list.EM_include_viscosity = getFlag(
+        input_file, "EM_include_viscosity",
+        parameter_list.EM_include_viscosity);
+    parameter_list.EM_turn_on_muB =
+        getFlag(input_file, "EM_turn_on_muB", parameter_list.EM_turn_on_muB);
+    parameter_list.EM_photon_q_i =
+        getParameter(input_file, "EM_photon_q_i", parameter_list.EM_photon_q_i);
+    parameter_list.EM_photon_q_f =
+        getParameter(input_file, "EM_photon_q_f", parameter_list.EM_photon_q_f);
+    parameter_list.EM_photon_y_i =
+        getParameter(input_file, "EM_photon_y_i", parameter_list.EM_photon_y_i);
+    parameter_list.EM_photon_y_f =
+        getParameter(input_file, "EM_photon_y_f", parameter_list.EM_photon_y_f);
+    parameter_list.EM_dilepton_mass_i = getParameter(
+        input_file, "EM_dilepton_mass_i", parameter_list.EM_dilepton_mass_i);
+    parameter_list.EM_dilepton_mass_f = getParameter(
+        input_file, "EM_dilepton_mass_f", parameter_list.EM_dilepton_mass_f);
+    parameter_list.EM_dilepton_y_i = getParameter(
+        input_file, "EM_dilepton_y_i", parameter_list.EM_dilepton_y_i);
+    parameter_list.EM_dilepton_y_f = getParameter(
+        input_file, "EM_dilepton_y_f", parameter_list.EM_dilepton_y_f);
+    parameter_list.EM_dileptonType = getParameter(
+        input_file, "EM_dileptonType", parameter_list.EM_dileptonType);
+    parameter_list.EM_np =
+        getParameter(input_file, "EM_np", parameter_list.EM_np);
+    parameter_list.EM_nphi =
+        getParameter(input_file, "EM_nphi", parameter_list.EM_nphi);
+    parameter_list.EM_nrapidity =
+        getParameter(input_file, "EM_nrapidity", parameter_list.EM_nrapidity);
+    parameter_list.EM_nMInv =
+        getParameter(input_file, "EM_nMInv", parameter_list.EM_nMInv);
+    parameter_list.EM_norder =
+        getParameter(input_file, "EM_norder", parameter_list.EM_norder);
     // output_evolution_data:
     // 2: output bulk information in binary format
     parameter_list.outputEvolutionData =
@@ -1103,13 +1143,15 @@ void check_parameters(InitData &parameter_list, std::string input_file) {
         parameter_list.include_deltaf_bulk = false;
     }
 
-    if (parameter_list.output_emission) {
+    if (parameter_list.turn_on_EM_emission) {
 #ifndef MUSIC_WITH_PHOTON_EMISSION
-        music_message.error("output_emission requires -Dphoton_emission=ON.");
+        music_message.error(
+            "turn_on_EM_emission requires -Dphoton_emission=ON.");
         exit(1);
 #endif
         if (parameter_list.mode != 1 && parameter_list.mode != 2) {
-            music_message.error("output_emission requires hydro mode 1 or 2.");
+            music_message.error(
+                "turn_on_EM_emission requires hydro mode 1 or 2.");
             exit(1);
         }
         if (parameter_list.emission_every_N_timesteps < 1
@@ -1117,6 +1159,46 @@ void check_parameters(InitData &parameter_list, std::string input_file) {
             || parameter_list.emission_every_N_y < 1
             || parameter_list.emission_every_N_eta < 1) {
             music_message.error("EM emission strides must be positive.");
+            exit(1);
+        }
+        const double low = parameter_list.EM_Rate_T_sw;
+        const double high = parameter_list.EM_Rate_T_sw_high;
+        if (!(0.140 <= low && low <= high && high <= 0.180)) {
+            music_message.error(
+                "Require 0.140 <= EM_Rate_T_sw <= EM_Rate_T_sw_high <= 0.180 "
+                "GeV.");
+            exit(1);
+        }
+        if (parameter_list.EM_np < 1 || parameter_list.EM_nphi < 1
+            || parameter_list.EM_nrapidity < 1 || parameter_list.EM_nMInv < 1
+            || parameter_list.EM_norder < 1) {
+            music_message.error("EM momentum grid sizes must be positive.");
+            exit(1);
+        }
+        const auto orderedRange = [](double low, double high) {
+            return std::isfinite(low) && std::isfinite(high) && low <= high;
+        };
+        if (parameter_list.EM_photon_q_i < 0.
+            || parameter_list.EM_photon_q_i == parameter_list.EM_photon_q_f
+            || !orderedRange(
+                parameter_list.EM_photon_q_i, parameter_list.EM_photon_q_f)
+            || !orderedRange(
+                parameter_list.EM_photon_y_i, parameter_list.EM_photon_y_f)
+            || parameter_list.EM_dilepton_mass_i < 0.
+            || !orderedRange(
+                parameter_list.EM_dilepton_mass_i,
+                parameter_list.EM_dilepton_mass_f)
+            || !orderedRange(
+                parameter_list.EM_dilepton_y_i,
+                parameter_list.EM_dilepton_y_f)) {
+            music_message.error(
+                "Invalid EM momentum or invariant-mass acceptance.");
+            exit(1);
+        }
+        if (parameter_list.EM_dileptonType != 0
+            && parameter_list.EM_dileptonType != 1) {
+            music_message.error(
+                "EM_dileptonType must be 0 (electron) or 1 (muon).");
             exit(1);
         }
     }
@@ -1491,7 +1573,7 @@ void writeParameterFile(
     field(
         "store_hydro_info_in_memory",
         std::to_string(DATA.store_hydro_info_in_memory));
-    field("output_emission", std::to_string(DATA.output_emission));
+    field("turn_on_EM_emission", std::to_string(DATA.turn_on_EM_emission));
     field("emission_parameter_file", DATA.emission_parameter_file);
     field(
         "emission_every_N_timesteps",
@@ -1499,6 +1581,24 @@ void writeParameterFile(
     field("emission_every_N_x", std::to_string(DATA.emission_every_N_x));
     field("emission_every_N_y", std::to_string(DATA.emission_every_N_y));
     field("emission_every_N_eta", std::to_string(DATA.emission_every_N_eta));
+    field("EM_Rate_T_sw", Util::shortestDouble(DATA.EM_Rate_T_sw));
+    field("EM_Rate_T_sw_high", Util::shortestDouble(DATA.EM_Rate_T_sw_high));
+    field("EM_include_viscosity", std::to_string(DATA.EM_include_viscosity));
+    field("EM_turn_on_muB", std::to_string(DATA.EM_turn_on_muB));
+    field("EM_photon_q_i", Util::shortestDouble(DATA.EM_photon_q_i));
+    field("EM_photon_q_f", Util::shortestDouble(DATA.EM_photon_q_f));
+    field("EM_photon_y_i", Util::shortestDouble(DATA.EM_photon_y_i));
+    field("EM_photon_y_f", Util::shortestDouble(DATA.EM_photon_y_f));
+    field("EM_dilepton_mass_i", Util::shortestDouble(DATA.EM_dilepton_mass_i));
+    field("EM_dilepton_mass_f", Util::shortestDouble(DATA.EM_dilepton_mass_f));
+    field("EM_dilepton_y_i", Util::shortestDouble(DATA.EM_dilepton_y_i));
+    field("EM_dilepton_y_f", Util::shortestDouble(DATA.EM_dilepton_y_f));
+    field("EM_dileptonType", std::to_string(DATA.EM_dileptonType));
+    field("EM_np", std::to_string(DATA.EM_np));
+    field("EM_nphi", std::to_string(DATA.EM_nphi));
+    field("EM_nrapidity", std::to_string(DATA.EM_nrapidity));
+    field("EM_nMInv", std::to_string(DATA.EM_nMInv));
+    field("EM_norder", std::to_string(DATA.EM_norder));
     field("output_movie_flag", std::to_string(DATA.output_movie_flag));
     field(
         "output_outofequilibriumsize",

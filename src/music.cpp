@@ -121,13 +121,13 @@ int MUSIC::run_hydro() {
 #ifdef MUSIC_WITH_PHOTON_EMISSION
     try {
         std::unique_ptr<EMEmission> emission;
-        if (DATA.output_emission) emission.reset(new EMEmission(DATA));
+        if (DATA.turn_on_EM_emission) emission.reset(new EMEmission(DATA));
         evoStatus = evolve_local.EvolveIt(
             arenaFieldsPrev, arenaFieldsCurr, arenaFieldsNext,
             hydro_info_ptr.get(), emission.get());
         if (emission && evoStatus == 1 && !DATA.reRunHydro) emission->finish();
     } catch (const std::exception &error) {
-        if (!DATA.output_emission) throw;
+        if (!DATA.turn_on_EM_emission) throw;
         music_message << "Hydro/EM emission failed: " << error.what();
         music_message.flush("error");
         return -1;

@@ -129,12 +129,30 @@ hydro_dict = {
     'kappa_coefficient': 0.0,                     # constant in the baryon diffusion coefficient
 
     'output_hydro_debug_info': 1,                 # flag to output additional evolution information for debuging
-    'output_emission': 0,                        # compute thermal photons and dileptons in memory
+    'turn_on_EM_emission': 0,                        # compute thermal photons and dileptons in memory
     'emission_parameter_file': 'parameters.dat', # photonEmission_hydroInterface settings
     'emission_every_N_timesteps': 1,             # hydro steps represented by one emission slice
     'emission_every_N_x': 1,                     # hydro cells represented by one sample in x
     'emission_every_N_y': 1,                     # hydro cells represented by one sample in y
     'emission_every_N_eta': 1,                   # hydro cells represented by one sample in eta_s (3D)
+    'EM_Rate_T_sw': 0.180,                       # lower QGP/hadron-gas switching temperature (GeV)
+    'EM_Rate_T_sw_high': 0.0,                    # upper switching temperature (GeV), 0 uses EM_Rate_T_sw
+    'EM_include_viscosity': 1,                   # include viscous photon corrections
+    'EM_turn_on_muB': 1,                         # include baryon chemical potential in the rates
+    'EM_photon_q_i': 0.2,                        # minimum transverse momentum for photons and dileptons (GeV)
+    'EM_photon_q_f': 4.0,                        # maximum transverse momentum for photons and dileptons (GeV)
+    'EM_photon_y_i': 0.0,                        # minimum photon momentum rapidity
+    'EM_photon_y_f': 0.0,                        # maximum photon momentum rapidity
+    'EM_dilepton_mass_i': 1.0,                   # minimum dilepton invariant mass (GeV)
+    'EM_dilepton_mass_f': 3.0,                   # maximum dilepton invariant mass (GeV)
+    'EM_dilepton_y_i': 0.0,                      # minimum dilepton momentum rapidity
+    'EM_dilepton_y_f': 1.0,                      # maximum dilepton momentum rapidity
+    'EM_dileptonType': 0,                        # electron (0), muon (1)
+    'EM_np': 20,                                 # transverse momentum quadrature nodes
+    'EM_nphi': 40,                               # momentum azimuth quadrature nodes
+    'EM_nrapidity': 1,                           # photon momentum rapidity points
+    'EM_nMInv': 11,                              # dilepton invariant mass points
+    'EM_norder': 10,                             # number of Fourier orders, including order zero
     'output_evolution_data': 0,                   # flag to output evolution history to file
     'output_movie_flag': 0,                       # flag to output evolution file for making movie
     'output_evolution_T_cut': 0.145,              # minimum temperature for outputing fluid cells [GeV]
