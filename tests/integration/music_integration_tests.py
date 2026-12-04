@@ -50,6 +50,8 @@ golden numbers.
   tatb_source           the TATB source (112) deposits the same E, Pz and
                         N_B as the TATB initial condition (111), and both
                         match the model totals sqrt(s)/2 (N_A + N_B)
+  emission              online photon and dilepton spectra agree with the
+                        standalone integrator at full and coarse resolution
   memory_history        the in-memory hydro history reproduces the
                         evolution file (needs integration_hydro_memory.e)
 
@@ -92,10 +94,14 @@ def check(condition, message):
 # ---------------------------------------------------------------------------
 
 class Runner:
-    def __init__(self, music, memory_driver, workroot, keep, threads):
+    def __init__(self, music, memory_driver, workroot, keep, threads,
+                 photon_source=None, photon_exe=None):
         self.music = os.path.abspath(music)
         self.memory_driver = (os.path.abspath(memory_driver)
                               if memory_driver else None)
+        self.photon_source = (os.path.abspath(photon_source)
+                              if photon_source else None)
+        self.photon_exe = os.path.abspath(photon_exe) if photon_exe else None
         self.workroot = workroot
         self.keep = keep
         self.threads = threads
@@ -1807,6 +1813,140 @@ def test_gpu_backend_freezeout(r):
                     / np.max(np.abs(a["evo"])), 10 * limits[backend])
 
 
+def test_emission(r):
+    if not r.photon_source or not r.photon_exe:
+        raise TestSkipped("requires --photon-source and --photon-exe")
+    rates = os.path.join(r.photon_source, "ph_rates")
+    template = os.path.join(r.photon_source, "parameters.dat")
+    check(os.path.isdir(rates) and os.path.isfile(template),
+          "missing photon parameters or rate tables")
+    settings = {
+        "np": 4, "nphi": 12, "nrapidity": 3, "nMInv": 3, "norder": 3,
+        "photon_y_i": -0.5, "photon_y_f": 0.5, "neta": 10,
+        "tau_start": 0.61, "tau_end": 0.68, "dTau": 0.02,
+        "Xmin": -5., "Ymin": -5., "dx": 1., "dy": 1.,
+    }
+
+    def setup(directory, parameter_file):
+        os.symlink(rates, os.path.join(directory, "ph_rates"))
+        target = os.path.join(directory, parameter_file)
+        with open(template) as src, open(target, "w") as dst:
+            for line in src:
+                key = line.partition("#")[0].partition("=")[0].strip()
+                dst.write("{} = {}\n".format(key, settings[key])
+                          if key in settings else line)
+
+    def run_reference(directory, evolution):
+        setup(directory, "parameters.dat")
+        results = os.path.join(directory, "results")
+        os.mkdir(results)
+        evolution.tofile(os.path.join(results, "evolution_all_xyeta.dat"))
+        proc = subprocess.run([r.photon_exe], cwd=directory,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              timeout=60)
+        with open(os.path.join(directory, "emission.log"), "wb") as log:
+            log.write(proc.stdout)
+        check(proc.returncode == 0, "standalone EM failed in " + directory)
+
+    def compare_spectra(actual, reference, label):
+        for name, yield_col in (("photon_total_Spvn.dat", 1),
+                                ("photon_total_eq_Spvn.dat", 1),
+                                ("Dilepton_QGPLO_Spvn_eq_MInvpTdiff.dat", 2),
+                                ("Dilepton_QGPNLO_Spvn_eq_MInvpTdiff.dat", 2)):
+            a = read_table(os.path.join(actual, "results"), name)
+            b = read_table(os.path.join(reference, "results"), name)
+            check(a.shape == b.shape and np.all(np.isfinite(a)),
+                  "invalid shape or non-finite spectrum in " + name)
+            check(np.max(b[:, yield_col]) > 0., "empty reference " + name)
+            # Per-column scales for yields and harmonics. Use an absolute
+            # scale for near-zero harmonics, with output rounded to 7 digits.
+            scale = np.maximum(np.max(abs(b), axis=0), 1e-8)
+            scale[yield_col] = np.max(b[:, yield_col])
+            report("{} {} max scaled error".format(label, name),
+                   np.max(abs(a - b) / scale), 3e-5)
+
+    def run_hydro(name, boost_invariant, **overrides):
+        directory = r.workdir("emission_" + name)
+        setup(directory, "em_parameters.dat")
+        x = np.arange(-5., 6.)
+        e, ux = gaussian_fireball(x, x, None, e0=11., R=0.95, ux0=0.12)
+        zero = np.zeros_like(e)
+        write_ipglasma_file(os.path.join(directory, "ic.dat"), x, x, e, ux,
+                            zero, zero, 0.6)
+        params = base_params(
+            Initial_profile=9, Initial_Distribution_input_filename="ic.dat",
+            EOS_to_use=9, Initial_time_tau_0=0.6, Delta_Tau=0.02,
+            Total_evolution_time_tau=0.08, boost_invariant=int(boost_invariant),
+            Grid_size_in_x=len(x), Grid_size_in_y=len(x),
+            X_grid_size_in_fm=10., Y_grid_size_in_fm=10.,
+            Grid_size_in_eta=1 if boost_invariant else 5,
+            Eta_grid_size=0. if boost_invariant else 1.6, Eta_plateau_size=1.,
+            Viscosity_Flag_Yes_1_No_0=1, Include_Shear_Visc_Yes_1_No_0=1,
+            Shear_to_S_ratio=0.12, Include_Bulk_Visc_Yes_1_No_0=1,
+            output_emission=1, emission_parameter_file="em_parameters.dat",
+            output_evolution_e_cut=0.02)
+        params.update(overrides)
+        log, _, _ = r.run(directory, params)
+        check(os.path.isfile(os.path.join(directory, "em_parameters.dat")),
+              "hydro cleanup removed the emission input")
+        return directory, log
+
+    fine, _ = run_hydro("fine", False, output_evolution_data=2)
+    history = np.fromfile(os.path.join(fine, "evolution_all_xyeta.dat"),
+                          dtype=np.float32)
+    reference = r.workdir("emission_disk_fine")
+    run_reference(reference, history)
+    compare_spectra(fine, reference, "3D fine")
+
+    # Repeat each representative cell over the fine bins it stands for.
+    # The standalone integrator then supplies the exact fine-bin tau weights,
+    # including a partial time block and partial blocks on all spatial axes.
+    strides = (3, 2, 3, 3)  # tau, x, y, eta
+    coarse_settings = dict(
+        emission_every_N_timesteps=strides[0], emission_every_N_x=strides[1],
+        emission_every_N_y=strides[2], emission_every_N_eta=strides[3])
+    coarse, _ = run_hydro("coarse", False, **coarse_settings)
+    check(not os.path.exists(os.path.join(coarse, "evolution_all_xyeta.dat")),
+          "in-memory EM wrote a hydro history")
+    check(np.array_equal(read_conservation(fine), read_conservation(coarse)),
+          "changing the emission stride changed the hydro conservation rows")
+    header = history[:17]
+    rows = history[17:].reshape(-1, int(header[15]))
+    by_index = {tuple(map(int, row[:4])): row for row in rows}
+    starts = (1, 0, 0, 0)  # tau_start excludes the initial frame at 0.60
+    sizes = (4, 11, 11, 5)
+    expanded = []
+    for offsets in np.ndindex(sizes):
+        index = tuple(start + i for start, i in zip(starts, offsets))
+        blocks = tuple(i // s * s for i, s in zip(offsets, strides))
+        rep = (starts[0] + blocks[0],) + tuple(
+            b + (min(s, n - b) - 1) // 2
+            for b, s, n in zip(blocks[1:], strides[1:], sizes[1:]))
+        if rep in by_index:
+            row = by_index[rep].copy()
+            row[:4] = index
+            expanded.append(row)
+
+    reference = r.workdir("emission_disk_coarse")
+    run_reference(reference, np.concatenate((header, np.ravel(expanded))))
+    compare_spectra(coarse, reference, "3D coarse")
+
+    device, log = run_hydro("coarse_device", False, gpu_backend=1, **coarse_settings)
+    check("hydro on the device: CPU (device kernels, double)" in log,
+          "emission device check did not run the device kernels")
+    compare_spectra(device, coarse, "3D coarse device kernels")
+
+    # At eta=0 with the same grid and eta quadrature the legacy 2D reader
+    # and the streaming path must agree in the boost-invariant limit.
+    settings["tau_start"] = 0.62  # align the legacy interpolation grid
+    bi, _ = run_hydro("boost_invariant", True, output_evolution_data=2,
+                      emission_every_N_eta=4)
+    reference = r.workdir("emission_disk_boost_invariant")
+    run_reference(reference, np.fromfile(
+        os.path.join(bi, "evolution_all_xyeta.dat"), dtype=np.float32))
+    compare_spectra(bi, reference, "boost invariant")
+
+
 TESTS = [
     ("conservation_ideal", test_conservation_ideal),
     ("conservation_viscous", test_conservation_viscous),
@@ -1828,6 +1968,7 @@ TESTS = [
     ("bjorken_rk_order", test_bjorken_rk_order),
     ("gubser_face_reconstruction", test_gubser_face_reconstruction),
     ("tatb_source", test_tatb_source),
+    ("emission", test_emission),
     ("memory_history", test_memory_history),
     ("gpu_backend", test_gpu_backend),
     ("gpu_backend_viscous", test_gpu_backend_viscous),
@@ -1843,6 +1984,8 @@ def main():
     parser.add_argument("tests", nargs="*", help="tests to run (default all)")
     parser.add_argument("--music", default="./MUSIChydro")
     parser.add_argument("--memory-driver", default=None)
+    parser.add_argument("--photon-source", help="photon package checkout for the emission case")
+    parser.add_argument("--photon-exe", help="standalone photon executable for the emission reference")
     parser.add_argument("--workdir", default=None,
                         help="keep the run directories here")
     parser.add_argument("--threads", type=int, default=None,
@@ -1865,7 +2008,8 @@ def main():
     workroot = args.workdir or tempfile.mkdtemp(prefix="music_itest_")
     os.makedirs(workroot, exist_ok=True)
     runner = Runner(args.music, args.memory_driver, workroot,
-                    args.workdir is not None, args.threads)
+                    args.workdir is not None, args.threads,
+                    args.photon_source, args.photon_exe)
     print("work directory: " + workroot)
 
     failed, skipped = [], []

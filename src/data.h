@@ -294,6 +294,13 @@ typedef struct init_data {
     //! flag to store hydro evolution in memory for jetscape
     bool store_hydro_info_in_memory;
 
+    bool output_emission = false;
+    std::string emission_parameter_file = "parameters.dat";
+    int emission_every_N_timesteps = 1;
+    int emission_every_N_x = 1;
+    int emission_every_N_y = 1;
+    int emission_every_N_eta = 1;
+
     //! decide whether to output files for movie
     bool output_movie_flag;
 

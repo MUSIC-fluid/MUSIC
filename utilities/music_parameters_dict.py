@@ -129,6 +129,12 @@ hydro_dict = {
     'kappa_coefficient': 0.0,                     # constant in the baryon diffusion coefficient
 
     'output_hydro_debug_info': 1,                 # flag to output additional evolution information for debuging
+    'output_emission': 0,                        # compute thermal photons and dileptons in memory
+    'emission_parameter_file': 'parameters.dat', # photonEmission_hydroInterface settings
+    'emission_every_N_timesteps': 1,             # hydro steps represented by one emission slice
+    'emission_every_N_x': 1,                     # hydro cells represented by one sample in x
+    'emission_every_N_y': 1,                     # hydro cells represented by one sample in y
+    'emission_every_N_eta': 1,                   # hydro cells represented by one sample in eta_s (3D)
     'output_evolution_data': 0,                   # flag to output evolution history to file
     'output_movie_flag': 0,                       # flag to output evolution file for making movie
     'output_evolution_T_cut': 0.145,              # minimum temperature for outputing fluid cells [GeV]

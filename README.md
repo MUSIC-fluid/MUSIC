@@ -100,3 +100,56 @@ Once the prerequisites are installed, you can build the package using:
     make -j 10 #Adjust 10 to the number of cores available.
 
 The result will be an executable named **`MUSIChydro`**.
+
+## Thermal photons and dileptons in memory
+
+The optional build requires GSL, HDF5, the `patch` command, and
+`photonEmission_hydroInterface` at `dev` revision `d712d98`. CMake uses the
+sibling checkout by default and applies the streaming API to a build-tree
+copy. Set `-DPHOTON_EMISSION_SOURCE_DIR=/path/to/photonEmission_hydroInterface`
+to use a different location. [Photon package `dev` branch](https://github.com/chunshen1987/photonEmission_hydroInterface/tree/dev)
+
+```bash
+cmake -S . -B build/emission -DCMAKE_BUILD_TYPE=Release -Dphoton_emission=ON
+cmake --build build/emission --parallel 2
+```
+
+Add these settings before `EndOfData` in a MUSIC input for mode 1 or 2.
+Each emission stride defaults to 1.
+
+```text
+output_emission 1
+emission_parameter_file parameters.dat
+emission_every_N_timesteps 4
+emission_every_N_x 2
+emission_every_N_y 2
+emission_every_N_eta 2
+output_evolution_data 0
+store_hydro_info_in_memory 0
+```
+
+Run from a dedicated event directory containing the MUSIC input, its initial
+conditions, and the photon package's `parameters.dat` and `ph_rates/` directory.
+A symlink to `ph_rates/` works. Set `HYDROPROGRAMPATH` to the MUSIC repository
+path if the EoS requires tables. Run
+`/path/to/MUSIC/build/emission/src/MUSIChydro music_input`. A completed hydro run
+writes the package's thermal photon and dilepton spectra and harmonics to
+`results/`. MUSIC records the emission strides and parameter-file path in
+`music_parameters.dat`. Keep the photon parameter file with it to replay the run.
+
+The stride controls the emission quadrature on the current hydro grid.
+MUSIC samples the hydro cell nearest the center of each spatial block
+and uses the first eligible hydro slice in each time block. A sample carries
+the four-volume of its block, including the Milne factor `tau` and the actual size
+of any partial block. The emission accumulator retains at most one sampled
+slice. Estimate the effect of the sampling approximation by comparing with
+smaller strides. For boost-invariant evolution, the photon package's
+`neta`, `eta_i` and `eta_f` set the rapidity quadrature. In 3+1D,
+`emission_every_N_eta` controls sampling along the hydro `eta_s` axis.
+
+The photon parameter file sets the emission time window `tau_start` to
+`tau_end`, temperature cuts, rate options, and momentum grids. MUSIC
+supplies the spatial and temporal lattice, so `Xmin`, `Ymin`, `dx`, `dy`
+and `dTau` from the photon parameter file do not set the sampling grid.
+See [the validation report](doc/emission_streaming.md) for the interface
+conventions and a reproducible comparison with the standalone integrator.

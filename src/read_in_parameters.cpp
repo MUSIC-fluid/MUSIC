@@ -508,6 +508,17 @@ InitData read_in_parameters(std::string input_file) {
 
     parameter_list.store_hydro_info_in_memory =
         getFlag(input_file, "store_hydro_info_in_memory", 0);
+    parameter_list.output_emission = getFlag(input_file, "output_emission", 0);
+    parameter_list.emission_parameter_file = Util::getStringParameter(
+        input_file, "emission_parameter_file", "parameters.dat");
+    parameter_list.emission_every_N_timesteps =
+        getParameter(input_file, "emission_every_N_timesteps", 1);
+    parameter_list.emission_every_N_x =
+        getParameter(input_file, "emission_every_N_x", 1);
+    parameter_list.emission_every_N_y =
+        getParameter(input_file, "emission_every_N_y", 1);
+    parameter_list.emission_every_N_eta =
+        getParameter(input_file, "emission_every_N_eta", 1);
     // output_evolution_data:
     // 2: output bulk information in binary format
     parameter_list.outputEvolutionData =
@@ -1092,6 +1103,24 @@ void check_parameters(InitData &parameter_list, std::string input_file) {
         parameter_list.include_deltaf_bulk = false;
     }
 
+    if (parameter_list.output_emission) {
+#ifndef MUSIC_WITH_PHOTON_EMISSION
+        music_message.error("output_emission requires -Dphoton_emission=ON.");
+        exit(1);
+#endif
+        if (parameter_list.mode != 1 && parameter_list.mode != 2) {
+            music_message.error("output_emission requires hydro mode 1 or 2.");
+            exit(1);
+        }
+        if (parameter_list.emission_every_N_timesteps < 1
+            || parameter_list.emission_every_N_x < 1
+            || parameter_list.emission_every_N_y < 1
+            || parameter_list.emission_every_N_eta < 1) {
+            music_message.error("EM emission strides must be positive.");
+            exit(1);
+        }
+    }
+
     if (parameter_list.output_evolution_every_N_timesteps <= 0) {
         music_message.error("output_evolution_every_N_timesteps < 0!");
         exit(1);
@@ -1462,6 +1491,14 @@ void writeParameterFile(
     field(
         "store_hydro_info_in_memory",
         std::to_string(DATA.store_hydro_info_in_memory));
+    field("output_emission", std::to_string(DATA.output_emission));
+    field("emission_parameter_file", DATA.emission_parameter_file);
+    field(
+        "emission_every_N_timesteps",
+        std::to_string(DATA.emission_every_N_timesteps));
+    field("emission_every_N_x", std::to_string(DATA.emission_every_N_x));
+    field("emission_every_N_y", std::to_string(DATA.emission_every_N_y));
+    field("emission_every_N_eta", std::to_string(DATA.emission_every_N_eta));
     field("output_movie_flag", std::to_string(DATA.output_movie_flag));
     field(
         "output_outofequilibriumsize",

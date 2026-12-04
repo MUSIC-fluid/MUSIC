@@ -19,6 +19,8 @@
 #include "pretty_ostream.h"
 #include "util.h"
 
+class EMEmission;
+
 // this is a control class for the hydrodynamic evolution
 class Evolve {
   private:
@@ -70,7 +72,8 @@ class Evolve {
         std::shared_ptr<HydroSourceBase> hydro_source_ptr_in);
     int EvolveIt(
         Fields &arenaFieldsPrev, Fields &arenaFieldsCurr,
-        Fields &arenaFieldsNext, HydroinfoMUSIC &hydro_info_ptr);
+        Fields &arenaFieldsNext, HydroinfoMUSIC *hydro_info_ptr,
+        EMEmission *emission = nullptr);
 
     //! AdvanceRK expects the pressure of fpCurr from this (EvolveIt calls
     //! it before every step)

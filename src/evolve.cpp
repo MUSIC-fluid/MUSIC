@@ -18,6 +18,10 @@
 #include "u_derivative.h"
 #include "util.h"
 
+#ifdef MUSIC_WITH_PHOTON_EMISSION
+#include "em_emission.h"
+#endif
+
 #ifndef _OPENMP
 #define omp_get_thread_num() 0
 #define omp_get_max_threads() 1
@@ -73,13 +77,13 @@ Evolve::Evolve(
 // master control function for hydrodynamic evolution
 int Evolve::EvolveIt(
     Fields &arenaFieldsPrev, Fields &arenaFieldsCurr, Fields &arenaFieldsNext,
-    HydroinfoMUSIC &hydro_info_ptr) {
+    HydroinfoMUSIC *hydro_info_ptr, EMEmission *emission) {
     // first pass some control parameters
     const bool freezeout_flag = DATA.doFreezeOut;
     const bool freezeout_lowtemp_flag = DATA.doFreezeOut_lowtemp;
 
     if (DATA.store_hydro_info_in_memory) {
-        hydro_info_ptr.set_grid_infomatioin(DATA);
+        hydro_info_ptr->set_grid_infomatioin(DATA);
     }
 
     FO_nBvsEta_.resize(arenaFieldsCurr.nEta(), 0);
@@ -201,6 +205,9 @@ int Evolve::EvolveIt(
                 deviceHydro_->gatherKept(*foCurr, nullptr);
                 foCurrComplete = true;
             }
+#ifdef MUSIC_WITH_PHOTON_EMISSION
+            if (emission) emission->flushFrame();
+#endif
             regridTransverse(remapFields, padding, coarsen, sides);
             for (Fields *f : resizeOnly) {
                 if (f->nX() != DATA.nx || f->nY() != DATA.ny)
@@ -280,6 +287,9 @@ int Evolve::EvolveIt(
                 // the host changes the fields below
                 syncAll();
                 if (doubleDtau) {
+#ifdef MUSIC_WITH_PHOTON_EMISSION
+                    if (emission) emission->flushFrame();
+#endif
                     DATA.delta_tau = 2. * DATA.delta_tau;
                     NtauBlock =
                         std::max(192, static_cast<int>(3.84 / DATA.delta_tau));
@@ -423,6 +433,12 @@ int Evolve::EvolveIt(
                     syncCurrDuringStep = true;
                 }
             }
+#ifdef MUSIC_WITH_PHOTON_EMISSION
+            if (emission && emission->needsFrame(tau)
+                && !deviceHydro_->hostCurrent()) {
+                syncCurrDuringStep = true;
+            }
+#endif
         }
         if (isFreezeStartStep) {
             freezeStarted = true;
@@ -491,6 +507,9 @@ int Evolve::EvolveIt(
         //     }
         // }
 
+#ifdef MUSIC_WITH_PHOTON_EMISSION
+        if (emission) emission->addStep(*fpCurr, eos, grid_info, tau, dt);
+#endif
         int evoFileStatus = 0;
         if (it % Nskip_timestep == 0) {
             if (DATA.outputEvolutionData == 1) {
@@ -508,7 +527,7 @@ int Evolve::EvolveIt(
             }
             if (DATA.store_hydro_info_in_memory) {
                 grid_info.OutputEvolutionDataXYEta_memory(
-                    *fpCurr, tau, hydro_info_ptr);
+                    *fpCurr, tau, *hydro_info_ptr);
             }
 
             // if (DATA.output_movie_flag) {

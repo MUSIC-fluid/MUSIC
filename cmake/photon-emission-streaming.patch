@@ -1,0 +1,508 @@
+--- a/PhotonEmission.h
++++ b/PhotonEmission.h
+@@ -52,6 +52,11 @@
+         double temperature, double muB, double tau, double x,
+         const std::vector<double> &volume);
+ 
++    // Momentum grids and work space for the MUSIC cell integrator.
++    std::vector<double> music_pt, music_y, music_dilepton_y, music_mass;
++    std::vector<double> music_sin_phi, music_cos_phi, music_volume;
++    void prepareMusicCells();
++
+     // photon production processes
+     std::unique_ptr<ThermalPhoton> photon_QGP_2_to_2;
+     std::unique_ptr<ThermalPhoton> photon_QGP_collinear;
+@@ -81,6 +86,12 @@
+     void calPhotonemission(
+         void *hydroinfo_ptr_in, double *eta_ptr, double *etaweight_ptr);
+     void calPhotonemission_3d(void *hydroinfo_ptr_in);
++    bool acceptsMusicTemperature(double temperature) const;
++    // volume includes the Milne tau Jacobian and the eta integration weight.
++    // rapidity_shift is the boost of the frame used to express the cell.
++    void addMusicCell(
++        const fluidCell_3D_new &cell, double tau, double x, double volume,
++        double rapidity_shift = 0.);
+     void outputPhotonSpvn();
+ };
+ 
+--- a/PhotonEmission.cpp
++++ b/PhotonEmission.cpp
+@@ -296,7 +296,7 @@
+     std::vector<double> volume(eta_count, 0);
+     double **pi_tensor_lab = createA2DMatrix(4, 4, 0.);
+ 
+-    fluidCell *fluidCellptr = new fluidCell;
++    HydroEmissionFluidCell *fluidCellptr = new HydroEmissionFluidCell;
+ 
+     const int Eqtb_length = eta_count * nrapidity * np * nphi;
+     Eq_localrest_Tb.resize(Eqtb_length, 0);
+@@ -499,29 +499,6 @@
+     Hydroinfo_MUSIC *hydroinfo_MUSIC_ptr;
+     hydroinfo_MUSIC_ptr = reinterpret_cast<Hydroinfo_MUSIC *>(hydroinfo_ptr_in);
+ 
+-    // photon momentum in the lab frame
+-    std::vector<double> p_q(np), y_q(nrapidity), MInv(nMInv_);
+-    std::vector<double> sin_phiq(nphi), cos_phiq(nphi);
+-    double p_lab_local[4];
+-    for (int k = 0; k < nrapidity; k++) {
+-        y_q[k] = photon_QGP_2_to_2->getPhotonrapidity(k);
+-    }
+-    std::vector<double> dilepton_y(dilepton_nRapidity_);
+-    for (int k = 0; k < dilepton_nRapidity_; k++) {
+-        dilepton_y[k] = dilepton_QGPNLO->getDileptonRapidity(k);
+-    }
+-    for (int l = 0; l < np; l++) {
+-        p_q[l] = photon_QGP_2_to_2->getPhotonp(l);
+-    }
+-    for (int m = 0; m < nphi; m++) {
+-        const double phi = photon_QGP_2_to_2->getPhotonphi(m);
+-        sin_phiq[m] = sin(phi);
+-        cos_phiq[m] = cos(phi);
+-    }
+-    for (int j = 0; j < nMInv_; j++) {
+-        MInv[j] = dilepton_QGPLO->getDileptonMinv(j);
+-    }
+-
+     // get hydro grid information
+     double tau0 = hydroinfo_MUSIC_ptr->get_hydro_tau0();
+     double dtau = hydroinfo_MUSIC_ptr->get_hydro_dtau();
+@@ -532,18 +509,7 @@
+     // Mode 12 stores the spacings of the output grid after subsampling.
+     const double volume_base = dtau * dx * dy * deta;
+ 
+-    const int Eqtb_length = nrapidity * np * nphi;
+-    Eq_localrest_Tb.resize(Eqtb_length, 0);
+-    pi_photon_Tb.resize(Eqtb_length, 0);
+-    bulkPi_Tb.resize(Eqtb_length, 0);
+-    bulkPi_qgp_Tb.resize(Eqtb_length, 0);
+-
+-    const int dileptonEqtb_length = dilepton_nRapidity_ * np * nphi * nMInv_;
+-    dilepton_Eq_localrest_Tb.resize(dileptonEqtb_length, 0);
+-
+-    std::vector<double> volume(1);
+     double tau_now = 0.0;
+-    double flow_u_mu_low[4];
+     fluidCell_3D_new fluidCellptr;
+ 
+     // main loop begins ...
+@@ -566,88 +532,177 @@
+             continue;
+         }
+ 
+-        // volume element: tau*dtau*dx*dy*deta,
+-        volume[0] = tau_local * volume_base;
+-
+-        const double temp_local = fluidCellptr.temperature;
+-        const double muB_local = turn_on_muB_ * fluidCellptr.muB;
+-
+-        if (temp_local < T_dec || temp_local > T_cuthigh
+-            || temp_local < T_cutlow) {
+-            // fluid cell is out of interest
+-            continue;
+-        }
+-        double ux = fluidCellptr.ux;
+-        double uy = fluidCellptr.uy;
+-        double uz = fluidCellptr.uz;
+-        if (turn_off_transverse_flow == 1) {
+-            // Remove transverse motion at fixed longitudinal flow rapidity.
+-            uz /= std::sqrt(1. + ux * ux + uy * uy);
+-            ux = 0.0;
+-            uy = 0.0;
+-        }
+-        double ut = sqrt(1. + ux * ux + uy * uy + uz * uz);
+-        double LorentzBoost[4][4] = {
+-            {ut, ux, uy, uz},
+-            {ux, 1. + ux * ux / (ut + 1.), ux * uy / (ut + 1.),
+-             ux * uz / (ut + 1.)},
+-            {uy, ux * uy / (ut + 1.), 1. + uy * uy / (ut + 1.),
+-             uy * uz / (ut + 1.)},
+-            {uz, ux * uz / (ut + 1.), uy * uz / (ut + 1.),
+-             1. + uz * uz / (ut + 1.)}};
+-
+-        double pi_LRF[4][4] = {
+-            {0, 0, 0, 0},
+-            {0, fluidCellptr.pi11, fluidCellptr.pi12, fluidCellptr.pi13},
+-            {0, fluidCellptr.pi12, fluidCellptr.pi22, fluidCellptr.pi23},
+-            {0, fluidCellptr.pi13, fluidCellptr.pi23,
+-             -fluidCellptr.pi11 - fluidCellptr.pi22}};
+-        // reconstruct shear stress tensor in the lab frame
+-        double pi_tz[4][4];
+-        for (int i = 0; i < 4; i++) {
+-            for (int j = i; j < 4; j++) {
+-                pi_tz[i][j] = 0.;
+-                for (int a = 0; a < 4; a++) {
+-                    for (int b = 0; b < 4; b++) {
+-                        pi_tz[i][j] += LorentzBoost[a][i] * pi_LRF[a][b]
+-                                       * LorentzBoost[b][j];
+-                    }
+-                }
+-                pi_tz[j][i] = pi_tz[i][j];
++        addMusicCell(
++            fluidCellptr, tau_local, x_min + fluidCellptr.ix * dx,
++            tau_local * volume_base);
++    }
++}
++
++void PhotonEmission::prepareMusicCells() {
++    // photon momentum in the lab frame
++    music_pt.resize(np);
++    music_y.resize(nrapidity);
++    music_dilepton_y.resize(dilepton_nRapidity_);
++    music_mass.resize(nMInv_);
++    music_sin_phi.resize(nphi);
++    music_cos_phi.resize(nphi);
++    music_volume.resize(1);
++    for (int k = 0; k < nrapidity; k++) {
++        music_y[k] = photon_QGP_2_to_2->getPhotonrapidity(k);
++    }
++    for (int k = 0; k < dilepton_nRapidity_; k++) {
++        music_dilepton_y[k] = dilepton_QGPNLO->getDileptonRapidity(k);
++    }
++    for (int l = 0; l < np; l++) {
++        music_pt[l] = photon_QGP_2_to_2->getPhotonp(l);
++    }
++    for (int m = 0; m < nphi; m++) {
++        const double phi = photon_QGP_2_to_2->getPhotonphi(m);
++        music_sin_phi[m] = sin(phi);
++        music_cos_phi[m] = cos(phi);
++    }
++    for (int j = 0; j < nMInv_; j++) {
++        music_mass[j] = dilepton_QGPLO->getDileptonMinv(j);
++    }
++
++    const int Eqtb_length = nrapidity * np * nphi;
++    Eq_localrest_Tb.resize(Eqtb_length, 0);
++    pi_photon_Tb.resize(Eqtb_length, 0);
++    bulkPi_Tb.resize(Eqtb_length, 0);
++    bulkPi_qgp_Tb.resize(Eqtb_length, 0);
++
++    const int dileptonEqtb_length = dilepton_nRapidity_ * np * nphi * nMInv_;
++    dilepton_Eq_localrest_Tb.resize(dileptonEqtb_length, 0);
++}
++
++bool PhotonEmission::acceptsMusicTemperature(double temperature) const {
++    return temperature >= T_dec && temperature >= T_cutlow
++           && temperature <= T_cuthigh;
++}
++
++void PhotonEmission::addMusicCell(
++    const fluidCell_3D_new &fluidCellptr, double tau_local, double x_local,
++    double volume, double rapidity_shift) {
++    const double temp_local = fluidCellptr.temperature;
++    if (!acceptsMusicTemperature(temp_local)) return;
++    if (music_volume.empty()) prepareMusicCells();
++
++    music_volume[0] = volume;
++    const double muB_local = turn_on_muB_ * fluidCellptr.muB;
++    double p_lab_local[4];
++    double flow_u_mu_low[4];
++    double ux = fluidCellptr.ux;
++    double uy = fluidCellptr.uy;
++    double uz = fluidCellptr.uz;
++    if (turn_off_transverse_flow == 1) {
++        // Remove transverse motion at fixed longitudinal flow rapidity.
++        uz /= std::sqrt(1. + ux * ux + uy * uy);
++        ux = 0.0;
++        uy = 0.0;
++    }
++    double ut = sqrt(1. + ux * ux + uy * uy + uz * uz);
++    double LorentzBoost[4][4] = {
++        {ut, ux, uy, uz},
++        {ux, 1. + ux * ux / (ut + 1.), ux * uy / (ut + 1.),
++         ux * uz / (ut + 1.)},
++        {uy, ux * uy / (ut + 1.), 1. + uy * uy / (ut + 1.),
++         uy * uz / (ut + 1.)},
++        {uz, ux * uz / (ut + 1.), uy * uz / (ut + 1.),
++         1. + uz * uz / (ut + 1.)}};
++
++    double pi_LRF[4][4] = {
++        {0, 0, 0, 0},
++        {0, fluidCellptr.pi11, fluidCellptr.pi12, fluidCellptr.pi13},
++        {0, fluidCellptr.pi12, fluidCellptr.pi22, fluidCellptr.pi23},
++        {0, fluidCellptr.pi13, fluidCellptr.pi23,
++         -fluidCellptr.pi11 - fluidCellptr.pi22}};
++    // reconstruct shear stress tensor in the lab frame
++    double pi_tz[4][4];
++    for (int i = 0; i < 4; i++) {
++        for (int j = i; j < 4; j++) {
++            pi_tz[i][j] = 0.;
++            for (int a = 0; a < 4; a++) {
++                for (int b = 0; b < 4; b++) {
++                    pi_tz[i][j] += LorentzBoost[a][i] * pi_LRF[a][b]
++                                   * LorentzBoost[b][j];
++                }
+             }
+-        }
+-
+-        const double bulk_input = include_viscosity ? fluidCellptr.bulkPi : 0.;
+-        if (temp_local > T_sw_low) {
+-            const double qgp_bulk =
+-                mode12_qgp_bulk_input(bulk_input, fluidCellptr.cs2);
+-            std::fill(bulkPi_qgp_Tb.begin(), bulkPi_qgp_Tb.end(), qgp_bulk);
+-        }
+-        if (temp_local <= T_sw_high) {
+-            const double hg_bulk =
+-                mode12_hadronic_bulk_input(bulk_input, fluidCellptr.enthalpy);
+-            std::fill(bulkPi_Tb.begin(), bulkPi_Tb.end(), hg_bulk);
+-        }
+-
+-        flow_u_mu_low[0] = ut;
+-        flow_u_mu_low[1] = -ux;
+-        flow_u_mu_low[2] = -uy;
+-        flow_u_mu_low[3] = -uz;
+-
+-        double prefactor_pimunu = 1. / 2.;
+-        const double x_local = x_min + fluidCellptr.ix * dx;
+-
+-        // photon momentum loops
+-        int idx_Tb = 0;
+-        for (int k = 0; k < nrapidity; k++) {
+-            double cosh_y = cosh(y_q[k]);
+-            double sinh_y = sinh(y_q[k]);
++            pi_tz[j][i] = pi_tz[i][j];
++        }
++    }
++
++    const double bulk_input = include_viscosity ? fluidCellptr.bulkPi : 0.;
++    if (temp_local > T_sw_low) {
++        const double qgp_bulk =
++            mode12_qgp_bulk_input(bulk_input, fluidCellptr.cs2);
++        std::fill(bulkPi_qgp_Tb.begin(), bulkPi_qgp_Tb.end(), qgp_bulk);
++    }
++    if (temp_local <= T_sw_high) {
++        const double hg_bulk =
++            mode12_hadronic_bulk_input(bulk_input, fluidCellptr.enthalpy);
++        std::fill(bulkPi_Tb.begin(), bulkPi_Tb.end(), hg_bulk);
++    }
++
++    flow_u_mu_low[0] = ut;
++    flow_u_mu_low[1] = -ux;
++    flow_u_mu_low[2] = -uy;
++    flow_u_mu_low[3] = -uz;
++
++    double prefactor_pimunu = 1. / 2.;
++
++    // photon momentum loops
++    int idx_Tb = 0;
++    for (int k = 0; k < nrapidity; k++) {
++        double cosh_y = cosh(music_y[k] - rapidity_shift);
++        double sinh_y = sinh(music_y[k] - rapidity_shift);
++        for (int m = 0; m < nphi; m++) {
++            for (int l = 0; l < np; l++) {
++                p_lab_local[0] = music_pt[l] * cosh_y;
++                p_lab_local[1] = music_pt[l] * music_cos_phi[m];
++                p_lab_local[2] = music_pt[l] * music_sin_phi[m];
++                p_lab_local[3] = music_pt[l] * sinh_y;
++
++                double Eq_localrest_temp = 0.0e0;
++                for (int local_i = 0; local_i < 4; local_i++) {
++                    Eq_localrest_temp +=
++                        (flow_u_mu_low[local_i] * p_lab_local[local_i]);
++                }
++
++                double pi_photon =
++                    (p_lab_local[0] * p_lab_local[0] * pi_tz[0][0]
++                     - 2. * p_lab_local[0] * p_lab_local[1] * pi_tz[0][1]
++                     - 2. * p_lab_local[0] * p_lab_local[2] * pi_tz[0][2]
++                     - 2. * p_lab_local[0] * p_lab_local[3] * pi_tz[0][3]
++                     + p_lab_local[1] * p_lab_local[1] * pi_tz[1][1]
++                     + 2. * p_lab_local[1] * p_lab_local[2] * pi_tz[1][2]
++                     + 2. * p_lab_local[1] * p_lab_local[3] * pi_tz[1][3]
++                     + p_lab_local[2] * p_lab_local[2] * pi_tz[2][2]
++                     + 2. * p_lab_local[2] * p_lab_local[3] * pi_tz[2][3]
++                     + p_lab_local[3] * p_lab_local[3] * pi_tz[3][3]);
++
++                Eq_localrest_Tb[idx_Tb] = Eq_localrest_temp;
++                pi_photon_Tb[idx_Tb] =
++                    include_viscosity ? pi_photon * prefactor_pimunu : 0.;
++                idx_Tb++;
++            }
++        }
++    }
++
++    // Dilepton momentum loops
++    int idx_Tb_dilepton = 0;
++    for (int im = 0; im < nMInv_; im++) {
++        for (int k = 0; k < dilepton_nRapidity_; k++) {
++            double cosh_y = cosh(music_dilepton_y[k] - rapidity_shift);
++            double sinh_y = sinh(music_dilepton_y[k] - rapidity_shift);
+             for (int m = 0; m < nphi; m++) {
+                 for (int l = 0; l < np; l++) {
+-                    p_lab_local[0] = p_q[l] * cosh_y;
+-                    p_lab_local[1] = p_q[l] * cos_phiq[m];
+-                    p_lab_local[2] = p_q[l] * sin_phiq[m];
+-                    p_lab_local[3] = p_q[l] * sinh_y;
++                    double mT = sqrt(
++                        music_pt[l] * music_pt[l]
++                        + music_mass[im] * music_mass[im]);
++                    p_lab_local[0] = mT * cosh_y;
++                    p_lab_local[1] = music_pt[l] * music_cos_phi[m];
++                    p_lab_local[2] = music_pt[l] * music_sin_phi[m];
++                    p_lab_local[3] = mT * sinh_y;
+ 
+                     double Eq_localrest_temp = 0.0e0;
+                     for (int local_i = 0; local_i < 4; local_i++) {
+@@ -655,56 +710,15 @@
+                             (flow_u_mu_low[local_i] * p_lab_local[local_i]);
+                     }
+ 
+-                    double pi_photon =
+-                        (p_lab_local[0] * p_lab_local[0] * pi_tz[0][0]
+-                         - 2. * p_lab_local[0] * p_lab_local[1] * pi_tz[0][1]
+-                         - 2. * p_lab_local[0] * p_lab_local[2] * pi_tz[0][2]
+-                         - 2. * p_lab_local[0] * p_lab_local[3] * pi_tz[0][3]
+-                         + p_lab_local[1] * p_lab_local[1] * pi_tz[1][1]
+-                         + 2. * p_lab_local[1] * p_lab_local[2] * pi_tz[1][2]
+-                         + 2. * p_lab_local[1] * p_lab_local[3] * pi_tz[1][3]
+-                         + p_lab_local[2] * p_lab_local[2] * pi_tz[2][2]
+-                         + 2. * p_lab_local[2] * p_lab_local[3] * pi_tz[2][3]
+-                         + p_lab_local[3] * p_lab_local[3] * pi_tz[3][3]);
+-
+-                    Eq_localrest_Tb[idx_Tb] = Eq_localrest_temp;
+-                    pi_photon_Tb[idx_Tb] =
+-                        include_viscosity ? pi_photon * prefactor_pimunu : 0.;
+-                    idx_Tb++;
++                    dilepton_Eq_localrest_Tb[idx_Tb_dilepton] =
++                        Eq_localrest_temp;
++                    idx_Tb_dilepton++;
+                 }
+             }
+         }
+-
+-        // Dilepton momentum loops
+-        int idx_Tb_dilepton = 0;
+-        for (int im = 0; im < nMInv_; im++) {
+-            for (int k = 0; k < dilepton_nRapidity_; k++) {
+-                double cosh_y = cosh(dilepton_y[k]);
+-                double sinh_y = sinh(dilepton_y[k]);
+-                for (int m = 0; m < nphi; m++) {
+-                    for (int l = 0; l < np; l++) {
+-                        double mT = sqrt(p_q[l] * p_q[l] + MInv[im] * MInv[im]);
+-                        p_lab_local[0] = mT * cosh_y;
+-                        p_lab_local[1] = p_q[l] * cos_phiq[m];
+-                        p_lab_local[2] = p_q[l] * sin_phiq[m];
+-                        p_lab_local[3] = mT * sinh_y;
+-
+-                        double Eq_localrest_temp = 0.0e0;
+-                        for (int local_i = 0; local_i < 4; local_i++) {
+-                            Eq_localrest_temp +=
+-                                (flow_u_mu_low[local_i] * p_lab_local[local_i]);
+-                        }
+-
+-                        dilepton_Eq_localrest_Tb[idx_Tb_dilepton] =
+-                            Eq_localrest_temp;
+-                        idx_Tb_dilepton++;
+-                    }
+-                }
+-            }
+-        }
+-
+-        accumulateCell(temp_local, muB_local, tau_local, x_local, volume);
+-    }
++    }
++
++    accumulateCell(temp_local, muB_local, tau_local, x_local, music_volume);
+ }
+ 
+ void PhotonEmission::accumulateCell(
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -18,7 +18,8 @@
+      DileptonQGPNLO.cpp
+     )
+ 
+-add_library(${libname} SHARED ${SOURCES})
++add_library(${libname} STATIC ${SOURCES})
++set_target_properties(${libname} PROPERTIES POSITION_INDEPENDENT_CODE ON)
+ target_link_libraries(${libname} ${HDF5_LIBRARIES} ${GSL_LIBRARIES})
+ if (link_with_lib)
+     add_executable(${exename} main.cpp)
+--- a/data_struct.h
++++ b/data_struct.h
+@@ -13,7 +13,7 @@
+     Music = 2,  // MUSIC output_evolution_data = 2
+ };
+ 
+-struct fluidCell {
++struct HydroEmissionFluidCell {
+     float ed, sd, temperature, pressure;
+     float vx, vy, vz;
+     float pi[4][4];
+--- a/Hydroinfo_MUSIC.h
++++ b/Hydroinfo_MUSIC.h
+@@ -54,7 +54,7 @@
+ 
+     void readHydroData(HydroReadMode read_mode);
+     void getHydroValues(
+-        double x, double y, double z, double t, fluidCell *info);
++        double x, double y, double z, double t, HydroEmissionFluidCell *info);
+     void get_hydro_cell_info_3d(
+         std::size_t cell_id, fluidCell_3D_new &info) const;
+     void output_temperature_evolution(std::string filename_base);
+--- a/Hydroinfo_MUSIC.cpp
++++ b/Hydroinfo_MUSIC.cpp
+@@ -210,8 +210,8 @@
+ }
+ 
+ void Hydroinfo_MUSIC::getHydroValues(
+-    double x, double y, double z, double t, fluidCell *info) {
+-    *info = fluidCell {};
++    double x, double y, double z, double t, HydroEmissionFluidCell *info) {
++    *info = HydroEmissionFluidCell {};
+     if (cells_.empty() || t <= std::abs(z)) return;
+ 
+     const double tau = std::sqrt((t - z) * (t + z));
+@@ -310,7 +310,7 @@
+         std::ofstream output(filename.str());
+         for (int ix = 0; ix < nx_; ++ix) {
+             for (int iy = 0; iy < ny_; ++iy) {
+-                fluidCell info;
++                HydroEmissionFluidCell info;
+                 getHydroValues(
+                     x_min_ + ix * dx_, y_min_ + iy * dy_, 0., tau, &info);
+                 output << std::scientific << std::setw(16)
+--- a/Hydroinfo_h5.h
++++ b/Hydroinfo_h5.h
+@@ -92,9 +92,10 @@
+     double getHydrogridXmax() { return (grid_Xmax); };
+     double getHydrogridYmax() { return (grid_Ymax); };
+     void getHydroinfoOnlattice(
+-        int frameIdx, int xIdx, int yIdx, fluidCell *fluidCellptr);
+-    void getHydroinfo(double tau, double x, double y, fluidCell *fluidCellptr);
+-    void setZero_fluidCell(fluidCell *fluidCellptr);
++        int frameIdx, int xIdx, int yIdx, HydroEmissionFluidCell *fluidCellptr);
++    void getHydroinfo(
++        double tau, double x, double y, HydroEmissionFluidCell *fluidCellptr);
++    void setZero_fluidCell(HydroEmissionFluidCell *fluidCellptr);
+ 
+     double cubeInterpShell(
+         int idx_x, int idx_y, int idx_z, double x, double y, double z,
+--- a/Hydroinfo_h5.cpp
++++ b/Hydroinfo_h5.cpp
+@@ -546,7 +546,7 @@
+ }
+ 
+ void HydroinfoH5::getHydroinfoOnlattice(
+-    int frameIdx, int xIdx, int yIdx, fluidCell* fluidCellptr) {
++    int frameIdx, int xIdx, int yIdx, HydroEmissionFluidCell* fluidCellptr) {
+     if (frameIdx < 0 || frameIdx > grid_Framenum || xIdx < 0
+         || xIdx > (grid_XH - grid_XL) || yIdx < 0
+         || yIdx > (grid_YH - grid_YL)) {
+@@ -582,7 +582,7 @@
+ }
+ 
+ void HydroinfoH5::getHydroinfo(
+-    double tau, double x, double y, fluidCell* fluidCellptr) {
++    double tau, double x, double y, HydroEmissionFluidCell* fluidCellptr) {
+     double eps = 1e-10;
+     if (tau < grid_Tau0 - eps || tau > grid_Taumax + eps || x < grid_X0 - eps
+         || x > grid_Xmax + eps || y < grid_Y0 - eps || y > grid_Ymax + eps) {
+@@ -655,7 +655,7 @@
+     }
+ }
+ 
+-void HydroinfoH5::setZero_fluidCell(fluidCell* fluidCellptr) {
++void HydroinfoH5::setZero_fluidCell(HydroEmissionFluidCell* fluidCellptr) {
+     fluidCellptr->ed = 0.0e0;
+     fluidCellptr->sd = 0.0e0;
+     fluidCellptr->vx = 0.0e0;

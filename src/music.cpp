@@ -21,6 +21,12 @@
 #include "hydro_source_strings.h"
 #include "init.h"
 
+#ifdef MUSIC_WITH_PHOTON_EMISSION
+#include <exception>
+
+#include "em_emission.h"
+#endif
+
 #ifdef GSL
 #include "freeze.h"
 #endif
@@ -111,8 +117,25 @@ int MUSIC::run_hydro() {
     if (hydro_info_ptr == nullptr && DATA.store_hydro_info_in_memory) {
         hydro_info_ptr = std::make_shared<HydroinfoMUSIC>();
     }
-    int evoStatus = evolve_local.EvolveIt(
-        arenaFieldsPrev, arenaFieldsCurr, arenaFieldsNext, (*hydro_info_ptr));
+    int evoStatus;
+#ifdef MUSIC_WITH_PHOTON_EMISSION
+    try {
+        std::unique_ptr<EMEmission> emission;
+        if (DATA.output_emission) emission.reset(new EMEmission(DATA));
+        evoStatus = evolve_local.EvolveIt(
+            arenaFieldsPrev, arenaFieldsCurr, arenaFieldsNext,
+            hydro_info_ptr.get(), emission.get());
+        if (emission && evoStatus == 1 && !DATA.reRunHydro) emission->finish();
+    } catch (const std::exception &error) {
+        if (!DATA.output_emission) throw;
+        music_message << "Hydro/EM emission failed: " << error.what();
+        music_message.flush("error");
+        return -1;
+    }
+#else
+    evoStatus = evolve_local.EvolveIt(
+        arenaFieldsPrev, arenaFieldsCurr, arenaFieldsNext, hydro_info_ptr.get());
+#endif
     if (evoStatus == 1) {
         flag_hydro_run = 1;
     }
@@ -220,6 +243,7 @@ void removeOldOutputDatFiles(const InitData &DATA) {
         DATA.initName,      DATA.initName_TA,
         DATA.initName_TB,   DATA.initName_participants,
         DATA.initName_AMPT, DATA.freeze_list_filename,
+        DATA.emission_parameter_file,
     };
     // identify input files by device and inode, so relative paths such as
     // "./file.dat" or symbolic links are matched too
