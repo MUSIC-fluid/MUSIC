@@ -8,11 +8,13 @@ is sampled at lower resolution.
 ## Interface
 
 The full-evolution parameter update was tested on `EMWrapper`
-based on `69c0806`. The external package
-and its rate tables are pinned to `photonEmission_hydroInterface`
-commit `d712d9838475dc8cf1d6e2ed8ebc035d3c58408b`. The online path
-reuses the package's MUSIC 3D rate integrator and spectrum output.
-[Photon package revision](https://github.com/chunshen1987/photonEmission_hydroInterface/commit/d712d9838475dc8cf1d6e2ed8ebc035d3c58408b)
+based on `69c0806`. The dependency update was tested on the same branch
+based on `31f8035`. The external package and its rate tables are pinned to
+`photonEmission_hydroInterface` commit
+`6bb0c716fbd69f220799bbabd330595a9463f921`. The online path uses the
+upstream streaming API, which shares the MUSIC 3D rate integrator and
+spectrum output with the standalone executable.
+[Photon package revision](https://github.com/chunshen1987/photonEmission_hydroInterface/commit/6bb0c716fbd69f220799bbabd330595a9463f921)
 
 MUSIC obtains T, μB, p and cₛ² from its EoS. It passes T and μB in GeV,
 e + p in GeV/fm³, and shear and bulk stresses divided by e + p. The five
@@ -92,7 +94,7 @@ HYDROPROGRAMPATH="$PWD" python3 tests/integration/music_integration_tests.py \
 
 ## Results
 
-The dependency pin was verified with a temporary checkout at
+The earlier dependency pin was verified with a temporary checkout at
 `57f7897` containing a deliberate compile error in its working copy of
 `PhotonEmission.cpp`. CMake extracted the pinned source and inputs, and
 the resulting snapshot matched the snapshot from the regular checkout.
@@ -119,6 +121,10 @@ host run.
 | Boost invariant | Standalone boost-invariant reader on matching hydro samples | 7.27 × 10⁻⁸ |
 | 3D blend with viscous corrections disabled | Standalone reader with the same blend and viscosity flag | 8.08 × 10⁻¹⁰ |
 | 3D coarse with `gpu_backend 1` | Coarse host run with `gpu_backend 0` | Identical at output precision |
+
+With the native streaming API at `6bb0c71`, these comparisons passed
+again. All 620 spectrum and harmonic files from the five MUSIC runs
+matched the previous `d712d98` build byte for byte.
 
 The release build used Apple Clang 21, GSL 2.8, and HDF5 2.1.1 on
 Apple M4. The CPU device kernel run used double precision.

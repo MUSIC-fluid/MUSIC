@@ -1,5 +1,5 @@
 function(add_photon_emission)
-    set(photon_revision d712d9838475dc8cf1d6e2ed8ebc035d3c58408b)
+    set(photon_revision 6bb0c716fbd69f220799bbabd330595a9463f921)
     if (NOT GIT_FOUND)
         message(FATAL_ERROR "photon_emission=ON requires Git to read the pinned photon package")
     endif ()
@@ -39,7 +39,8 @@ function(add_photon_emission)
     endif ()
     message(STATUS "Photon emission revision: ${photon_revision}")
 
-    # Apply the streaming API to a build-tree copy of the pinned source.
+    # Embed the upstream library statically and give its legacy reader cell
+    # type a distinct name so both hydro interfaces can share a translation unit.
     set(photon_source "${CMAKE_BINARY_DIR}/photon_emission_source")
     file(MAKE_DIRECTORY "${photon_source}")
     file(GLOB photon_files "${photon_upstream}/src/*.cpp"
@@ -50,13 +51,13 @@ function(add_photon_emission)
     endforeach ()
     configure_file("${photon_upstream}/src/CMakeLists.txt"
                    "${photon_source}/CMakeLists.txt" COPYONLY)
-    configure_file("${CMAKE_SOURCE_DIR}/cmake/photon-emission-streaming.patch"
-                   "${photon_source}/streaming.patch" COPYONLY)
-    execute_process(COMMAND "${PATCH_EXECUTABLE}" -s -f -F 0 -p1 -i streaming.patch
+    configure_file("${CMAKE_SOURCE_DIR}/cmake/photon-emission-embedding.patch"
+                   "${photon_source}/embedding.patch" COPYONLY)
+    execute_process(COMMAND "${PATCH_EXECUTABLE}" -s -f -F 0 -p1 -i embedding.patch
                     WORKING_DIRECTORY "${photon_source}"
                     RESULT_VARIABLE patch_status)
     if (NOT patch_status STREQUAL "0")
-        message(FATAL_ERROR "Cannot apply the MUSIC streaming API to photon package ${photon_revision}")
+        message(FATAL_ERROR "Cannot apply the MUSIC embedding patch to photon package ${photon_revision}")
     endif ()
 
     set(libname hydro_photonEmission)

@@ -1,0 +1,112 @@
+--- a/PhotonEmission.cpp
++++ b/PhotonEmission.cpp
+@@ -298,7 +298,7 @@
+     std::vector<double> volume(eta_count, 0);
+     double **pi_tensor_lab = createA2DMatrix(4, 4, 0.);
+ 
+-    fluidCell *fluidCellptr = new fluidCell;
++    HydroEmissionFluidCell *fluidCellptr = new HydroEmissionFluidCell;
+ 
+     const int Eqtb_length = eta_count * nrapidity * np * nphi;
+     Eq_localrest_Tb.resize(Eqtb_length, 0);
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -18,7 +18,8 @@
+      DileptonQGPNLO.cpp
+     )
+ 
+-add_library(${libname} SHARED ${SOURCES})
++add_library(${libname} STATIC ${SOURCES})
++set_target_properties(${libname} PROPERTIES POSITION_INDEPENDENT_CODE ON)
+ target_link_libraries(${libname} ${HDF5_LIBRARIES} ${GSL_LIBRARIES})
+ if (link_with_lib)
+     add_executable(${exename} main.cpp)
+--- a/data_struct.h
++++ b/data_struct.h
+@@ -13,7 +13,7 @@
+     Music = 2,  // MUSIC output_evolution_data = 2
+ };
+ 
+-struct fluidCell {
++struct HydroEmissionFluidCell {
+     float ed, sd, temperature, pressure;
+     float vx, vy, vz;
+     float pi[4][4];
+--- a/Hydroinfo_MUSIC.h
++++ b/Hydroinfo_MUSIC.h
+@@ -54,7 +54,7 @@
+ 
+     void readHydroData(HydroReadMode read_mode);
+     void getHydroValues(
+-        double x, double y, double z, double t, fluidCell *info);
++        double x, double y, double z, double t, HydroEmissionFluidCell *info);
+     void get_hydro_cell_info_3d(
+         std::size_t cell_id, fluidCell_3D_new &info) const;
+     void output_temperature_evolution(std::string filename_base);
+--- a/Hydroinfo_MUSIC.cpp
++++ b/Hydroinfo_MUSIC.cpp
+@@ -210,8 +210,8 @@
+ }
+ 
+ void Hydroinfo_MUSIC::getHydroValues(
+-    double x, double y, double z, double t, fluidCell *info) {
+-    *info = fluidCell {};
++    double x, double y, double z, double t, HydroEmissionFluidCell *info) {
++    *info = HydroEmissionFluidCell {};
+     if (cells_.empty() || t <= std::abs(z)) return;
+ 
+     const double tau = std::sqrt((t - z) * (t + z));
+@@ -310,7 +310,7 @@
+         std::ofstream output(filename.str());
+         for (int ix = 0; ix < nx_; ++ix) {
+             for (int iy = 0; iy < ny_; ++iy) {
+-                fluidCell info;
++                HydroEmissionFluidCell info;
+                 getHydroValues(
+                     x_min_ + ix * dx_, y_min_ + iy * dy_, 0., tau, &info);
+                 output << std::scientific << std::setw(16)
+--- a/Hydroinfo_h5.h
++++ b/Hydroinfo_h5.h
+@@ -92,9 +92,10 @@
+     double getHydrogridXmax() { return (grid_Xmax); };
+     double getHydrogridYmax() { return (grid_Ymax); };
+     void getHydroinfoOnlattice(
+-        int frameIdx, int xIdx, int yIdx, fluidCell *fluidCellptr);
+-    void getHydroinfo(double tau, double x, double y, fluidCell *fluidCellptr);
+-    void setZero_fluidCell(fluidCell *fluidCellptr);
++        int frameIdx, int xIdx, int yIdx, HydroEmissionFluidCell *fluidCellptr);
++    void getHydroinfo(
++        double tau, double x, double y, HydroEmissionFluidCell *fluidCellptr);
++    void setZero_fluidCell(HydroEmissionFluidCell *fluidCellptr);
+ 
+     double cubeInterpShell(
+         int idx_x, int idx_y, int idx_z, double x, double y, double z,
+--- a/Hydroinfo_h5.cpp
++++ b/Hydroinfo_h5.cpp
+@@ -546,7 +546,7 @@
+ }
+ 
+ void HydroinfoH5::getHydroinfoOnlattice(
+-    int frameIdx, int xIdx, int yIdx, fluidCell* fluidCellptr) {
++    int frameIdx, int xIdx, int yIdx, HydroEmissionFluidCell* fluidCellptr) {
+     if (frameIdx < 0 || frameIdx > grid_Framenum || xIdx < 0
+         || xIdx > (grid_XH - grid_XL) || yIdx < 0
+         || yIdx > (grid_YH - grid_YL)) {
+@@ -582,7 +582,7 @@
+ }
+ 
+ void HydroinfoH5::getHydroinfo(
+-    double tau, double x, double y, fluidCell* fluidCellptr) {
++    double tau, double x, double y, HydroEmissionFluidCell* fluidCellptr) {
+     double eps = 1e-10;
+     if (tau < grid_Tau0 - eps || tau > grid_Taumax + eps || x < grid_X0 - eps
+         || x > grid_Xmax + eps || y < grid_Y0 - eps || y > grid_Ymax + eps) {
+@@ -655,7 +655,7 @@
+     }
+ }
+ 
+-void HydroinfoH5::setZero_fluidCell(fluidCell* fluidCellptr) {
++void HydroinfoH5::setZero_fluidCell(HydroEmissionFluidCell* fluidCellptr) {
+     fluidCellptr->ed = 0.0e0;
+     fluidCellptr->sd = 0.0e0;
+     fluidCellptr->vx = 0.0e0;

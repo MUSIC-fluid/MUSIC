@@ -104,11 +104,12 @@ The result will be an executable named **`MUSIChydro`**.
 ## Thermal photons and dileptons in memory
 
 The optional build requires GSL, HDF5, Git, and the `patch` command.
-CMake extracts the fixed `photonEmission_hydroInterface` commit `d712d98`
-from the sibling Git repository and applies the streaming API to a build-tree
-copy. The repository can be on any branch. Set
+CMake extracts the fixed `photonEmission_hydroInterface` commit `6bb0c71`
+from the sibling Git repository and uses its native streaming API. MUSIC
+links a static build of the photon library. The repository can be on any
+branch. Set
 `-DPHOTON_EMISSION_SOURCE_DIR=/path/to/photonEmission_hydroInterface`
-to use another repository containing that commit. [Pinned photon package commit](https://github.com/chunshen1987/photonEmission_hydroInterface/commit/d712d9838475dc8cf1d6e2ed8ebc035d3c58408b)
+to use another repository containing that commit. [Pinned photon package commit](https://github.com/chunshen1987/photonEmission_hydroInterface/commit/6bb0c716fbd69f220799bbabd330595a9463f921)
 
 ```bash
 cmake -S . -B build/emission -DCMAKE_BUILD_TYPE=Release -Dphoton_emission=ON
