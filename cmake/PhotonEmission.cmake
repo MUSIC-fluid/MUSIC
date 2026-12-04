@@ -1,6 +1,7 @@
 function(add_photon_emission)
-    if (NOT EXISTS "${PHOTON_EMISSION_SOURCE_DIR}/src/PhotonEmission.cpp")
-        message(FATAL_ERROR "Set PHOTON_EMISSION_SOURCE_DIR to the photonEmission_hydroInterface dev checkout")
+    set(photon_revision d712d9838475dc8cf1d6e2ed8ebc035d3c58408b)
+    if (NOT GIT_FOUND)
+        message(FATAL_ERROR "photon_emission=ON requires Git to read the pinned photon package")
     endif ()
     if (NOT GSL_FOUND)
         message(FATAL_ERROR "photon_emission=ON requires GSL")
@@ -11,17 +12,43 @@ function(add_photon_emission)
         message(FATAL_ERROR "photon_emission=ON requires the patch command")
     endif ()
 
-    # Use the upstream source list and apply the streaming API in the build
-    # tree. The standalone package and its checkout can be used independently.
+    # Read the pinned Git tree so the build is independent of the repository's
+    # checked-out branch and local changes. Keep an unpatched snapshot for the
+    # standalone reference and the matching run inputs.
+    set(photon_upstream "${CMAKE_BINARY_DIR}/photon_emission_upstream")
+    set(photon_archive "${CMAKE_BINARY_DIR}/photon_emission_upstream.tar")
+    execute_process(
+        COMMAND "${GIT_EXECUTABLE}" -C "${PHOTON_EMISSION_SOURCE_DIR}"
+                archive --format=tar "--output=${photon_archive}"
+                "${photon_revision}" CMakeLists.txt src parameters.dat ph_rates
+        RESULT_VARIABLE archive_status
+        ERROR_VARIABLE archive_error)
+    if (NOT archive_status STREQUAL "0")
+        message(FATAL_ERROR
+            "Cannot archive photonEmission_hydroInterface at ${photon_revision}. "
+            "Set PHOTON_EMISSION_SOURCE_DIR to a Git repository containing this commit.\n"
+            "${archive_error}")
+    endif ()
+    file(MAKE_DIRECTORY "${photon_upstream}")
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E tar xf "${photon_archive}"
+                    WORKING_DIRECTORY "${photon_upstream}"
+                    RESULT_VARIABLE extract_status)
+    file(REMOVE "${photon_archive}")
+    if (NOT extract_status STREQUAL "0")
+        message(FATAL_ERROR "Cannot extract pinned photon package ${photon_revision}")
+    endif ()
+    message(STATUS "Photon emission revision: ${photon_revision}")
+
+    # Apply the streaming API to a build-tree copy of the pinned source.
     set(photon_source "${CMAKE_BINARY_DIR}/photon_emission_source")
     file(MAKE_DIRECTORY "${photon_source}")
-    file(GLOB photon_files "${PHOTON_EMISSION_SOURCE_DIR}/src/*.cpp"
-                          "${PHOTON_EMISSION_SOURCE_DIR}/src/*.h")
+    file(GLOB photon_files "${photon_upstream}/src/*.cpp"
+                          "${photon_upstream}/src/*.h")
     foreach (source IN LISTS photon_files)
         get_filename_component(name "${source}" NAME)
         configure_file("${source}" "${photon_source}/${name}" COPYONLY)
     endforeach ()
-    configure_file("${PHOTON_EMISSION_SOURCE_DIR}/src/CMakeLists.txt"
+    configure_file("${photon_upstream}/src/CMakeLists.txt"
                    "${photon_source}/CMakeLists.txt" COPYONLY)
     configure_file("${CMAKE_SOURCE_DIR}/cmake/photon-emission-streaming.patch"
                    "${photon_source}/streaming.patch" COPYONLY)
@@ -29,7 +56,7 @@ function(add_photon_emission)
                     WORKING_DIRECTORY "${photon_source}"
                     RESULT_VARIABLE patch_status)
     if (NOT patch_status STREQUAL "0")
-        message(FATAL_ERROR "Cannot apply the MUSIC streaming API. Use photonEmission_hydroInterface dev revision d712d98.")
+        message(FATAL_ERROR "Cannot apply the MUSIC streaming API to photon package ${photon_revision}")
     endif ()
 
     set(libname hydro_photonEmission)

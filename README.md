@@ -103,11 +103,12 @@ The result will be an executable named **`MUSIChydro`**.
 
 ## Thermal photons and dileptons in memory
 
-The optional build requires GSL, HDF5, the `patch` command, and
-`photonEmission_hydroInterface` at `dev` revision `d712d98`. CMake uses the
-sibling checkout by default and applies the streaming API to a build-tree
-copy. Set `-DPHOTON_EMISSION_SOURCE_DIR=/path/to/photonEmission_hydroInterface`
-to use a different location. [Photon package `dev` branch](https://github.com/chunshen1987/photonEmission_hydroInterface/tree/dev)
+The optional build requires GSL, HDF5, Git, and the `patch` command.
+CMake extracts the fixed `photonEmission_hydroInterface` commit `d712d98`
+from the sibling Git repository and applies the streaming API to a build-tree
+copy. The repository can be on any branch. Set
+`-DPHOTON_EMISSION_SOURCE_DIR=/path/to/photonEmission_hydroInterface`
+to use another repository containing that commit. [Pinned photon package commit](https://github.com/chunshen1987/photonEmission_hydroInterface/commit/d712d9838475dc8cf1d6e2ed8ebc035d3c58408b)
 
 ```bash
 cmake -S . -B build/emission -DCMAKE_BUILD_TYPE=Release -Dphoton_emission=ON
@@ -129,9 +130,10 @@ store_hydro_info_in_memory 0
 ```
 
 Run from a dedicated event directory containing the MUSIC input, its initial
-conditions, and the photon package's `parameters.dat` and `ph_rates/` directory.
-A symlink to `ph_rates/` works. Set `HYDROPROGRAMPATH` to the MUSIC repository
-path if the EoS requires tables. Run
+conditions, and the photon package's `parameters.dat` and `ph_rates/` directory
+from `build/emission/photon_emission_upstream/`. A symlink to `ph_rates/`
+works. Set `HYDROPROGRAMPATH` to the MUSIC repository path if the EoS requires
+tables. Run
 `/path/to/MUSIC/build/emission/src/MUSIChydro music_input`. A completed hydro run
 writes the package's thermal photon and dilepton spectra and harmonics to
 `results/`. MUSIC records the emission strides and parameter-file path in

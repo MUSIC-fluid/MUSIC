@@ -157,7 +157,7 @@ configure_file(
 include_directories(${CMAKE_BINARY_DIR}/generated)
 option(photon_emission "Build in-memory photon and dilepton emission" OFF)
 set(PHOTON_EMISSION_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../photonEmission_hydroInterface"
-    CACHE PATH "Path to photonEmission_hydroInterface dev source")
+    CACHE PATH "Path to the photonEmission_hydroInterface Git repository")
 if (photon_emission)
     enable_language(C)
     include(cmake/PhotonEmission.cmake)

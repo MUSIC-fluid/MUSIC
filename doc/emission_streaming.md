@@ -8,8 +8,8 @@ is sampled at lower resolution.
 ## Interface
 
 The tested MUSIC base was `c263bda` on `EMWrapper`. The external package
-and its rate tables came from `photonEmission_hydroInterface` `dev`
-revision `d712d9838475dc8cf1d6e2ed8ebc035d3c58408b`. The online path
+and its rate tables are pinned to `photonEmission_hydroInterface`
+commit `d712d9838475dc8cf1d6e2ed8ebc035d3c58408b`. The online path
 reuses the package's MUSIC 3D rate integrator and spectrum output.
 [Photon package revision](https://github.com/chunshen1987/photonEmission_hydroInterface/commit/d712d9838475dc8cf1d6e2ed8ebc035d3c58408b)
 
@@ -68,21 +68,26 @@ and the spectra.
 ```bash
 cmake -S . -B build/emission -DCMAKE_BUILD_TYPE=Release -Dphoton_emission=ON
 cmake --build build/emission --parallel 2
-cmake -S ../photonEmission_hydroInterface -B build/photon_reference -DCMAKE_BUILD_TYPE=Release
-cmake --build build/photon_reference --parallel 2
+cmake -S build/emission/photon_emission_upstream -B build/photon_pinned_reference -DCMAKE_BUILD_TYPE=Release
+cmake --build build/photon_pinned_reference --parallel 2
 cmake -S . -B build/unittest -Dunittest=ON
 cmake --build build/unittest --parallel 2
 test -s EOS/hotQCD/hrg_hotqcd_eos_binary.dat || bash EOS/download_hotQCD.sh
 run_dir=$(mktemp -d /tmp/music-emission-tests.XXXXXX)
 HYDROPROGRAMPATH="$PWD" python3 tests/integration/music_integration_tests.py \
     --music build/emission/src/MUSIChydro --threads 4 --workdir "$run_dir" \
-    --photon-exe build/photon_reference/src/hydro_photonEmission.e \
-    --photon-source ../photonEmission_hydroInterface \
+    --photon-exe build/photon_pinned_reference/src/hydro_photonEmission.e \
+    --photon-source build/emission/photon_emission_upstream \
     --memory-driver build/unittest/src/integration_hydro_memory.e \
     emission conservation_ideal bjorken_rk_order parameter_file memory_history
 ```
 
 ## Results
+
+The dependency pin was verified with a temporary checkout at
+`57f7897` containing a deliberate compile error in its working copy of
+`PhotonEmission.cpp`. CMake extracted the pinned source and inputs, and
+the resulting snapshot matched the snapshot from the regular checkout.
 
 The test compares the equilibrium and total photon spectra and harmonics
 and the LO and NLO dilepton spectra and harmonics. The scale for each
