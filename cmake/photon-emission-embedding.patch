@@ -67,7 +67,16 @@
                  output << std::scientific << std::setw(16)
 --- a/Hydroinfo_h5.h
 +++ b/Hydroinfo_h5.h
-@@ -92,9 +92,10 @@
+@@ -38,7 +38,7 @@
+     double ***BulkPi;
+ 
+     void clearHydroBuffer();
+-    static void clearViscousFields(fluidCell *cell);
++    static void clearViscousFields(HydroEmissionFluidCell *cell);
+ 
+   public:
+     HydroinfoH5();
+@@ -94,9 +94,10 @@
      double getHydrogridXmax() { return (grid_Xmax); };
      double getHydrogridYmax() { return (grid_Ymax); };
      void getHydroinfoOnlattice(
@@ -83,16 +92,16 @@
          int idx_x, int idx_y, int idx_z, double x, double y, double z,
 --- a/Hydroinfo_h5.cpp
 +++ b/Hydroinfo_h5.cpp
-@@ -546,7 +546,7 @@
+@@ -428,7 +428,7 @@
  }
  
  void HydroinfoH5::getHydroinfoOnlattice(
 -    int frameIdx, int xIdx, int yIdx, fluidCell* fluidCellptr) {
 +    int frameIdx, int xIdx, int yIdx, HydroEmissionFluidCell* fluidCellptr) {
-     if (frameIdx < 0 || frameIdx > grid_Framenum || xIdx < 0
+     if (frameIdx < 0 || frameIdx >= grid_Framenum || xIdx < 0
          || xIdx > (grid_XH - grid_XL) || yIdx < 0
          || yIdx > (grid_YH - grid_YL)) {
-@@ -582,7 +582,7 @@
+@@ -468,7 +468,7 @@
  }
  
  void HydroinfoH5::getHydroinfo(
@@ -101,7 +110,7 @@
      double eps = 1e-10;
      if (tau < grid_Tau0 - eps || tau > grid_Taumax + eps || x < grid_X0 - eps
          || x > grid_Xmax + eps || y < grid_Y0 - eps || y > grid_Ymax + eps) {
-@@ -655,7 +655,7 @@
+@@ -539,7 +539,7 @@
      }
  }
  
@@ -110,3 +119,12 @@
      fluidCellptr->ed = 0.0e0;
      fluidCellptr->sd = 0.0e0;
      fluidCellptr->vx = 0.0e0;
+@@ -550,7 +550,7 @@
+     fluidCellptr->muB = 0.;
+ }
+ 
+-void HydroinfoH5::clearViscousFields(fluidCell* cell) {
++void HydroinfoH5::clearViscousFields(HydroEmissionFluidCell* cell) {
+     for (auto& row : cell->pi) {
+         for (auto& component : row) component = 0.;
+     }

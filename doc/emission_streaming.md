@@ -8,13 +8,13 @@ is sampled at lower resolution.
 ## Interface
 
 The full-evolution parameter update was tested on `EMWrapper`
-based on `69c0806`. The dependency update was tested on the same branch
-based on `31f8035`. The external package and its rate tables are pinned to
+based on `69c0806`. The latest dependency update was tested on `gpu`
+based on `a54da29`. The external package and its rate tables are pinned to
 `photonEmission_hydroInterface` commit
-`6bb0c716fbd69f220799bbabd330595a9463f921`. The online path uses the
+`9ee6fd5841d2f1e442988fe486546ab4b3f7d8ae`. The online path uses the
 upstream streaming API, which shares the MUSIC 3D rate integrator and
 spectrum output with the standalone executable.
-[Photon package revision](https://github.com/chunshen1987/photonEmission_hydroInterface/commit/6bb0c716fbd69f220799bbabd330595a9463f921)
+[Photon package revision](https://github.com/chunshen1987/photonEmission_hydroInterface/commit/9ee6fd5841d2f1e442988fe486546ab4b3f7d8ae)
 
 MUSIC obtains T, μB, p and cₛ² from its EoS. It passes T and μB in GeV,
 e + p in GeV/fm³, and shear and bulk stresses divided by e + p. The five
@@ -125,6 +125,23 @@ host run.
 With the native streaming API at `6bb0c71`, these comparisons passed
 again. All 620 spectrum and harmonic files from the five MUSIC runs
 matched the previous `d712d98` build byte for byte.
+
+The same integration test passed at `9ee6fd5`, with a maximum scaled
+error of 7.27 × 10⁻⁸ against the standalone calculation. Compared with
+`6bb0c71`, 602 of 620 MUSIC output files matched byte for byte. The
+18 files that differed all contain LO dilepton observables. They passed
+a relative tolerance of 3 × 10⁻⁶ for output rounding, with absolute
+tolerances of 10⁻³⁵ for near-zero yields and 2 × 10⁻¹² for near-zero
+harmonics. The dependency update brings in the upstream LO kernel and
+HDF5 buffer optimizations. [Upstream validation](https://github.com/chunshen1987/photonEmission_hydroInterface/blob/9ee6fd5841d2f1e442988fe486546ab4b3f7d8ae/docs/2026-12-04-emission-performance-review.md)
+
+The embedding patch was also checked against the unmodified executable
+at `9ee6fd5` in HDF5 mode. The fixture had a 3 × 3 transverse grid
+at 0.25 fm spacing, three frames from 0.50 to 0.75 fm/c, and uniform
+temperatures decreasing from 0.205 to 0.195 GeV. Emission was sampled
+at 0.0625 fm/c, including points between the stored frames. With a
+frame cap of three and viscosity requested, all 124 output files were
+byte-identical for each stored-viscosity setting (0 and 1).
 
 The release build used Apple Clang 21, GSL 2.8, and HDF5 2.1.1 on
 Apple M4. The CPU device kernel run used double precision.

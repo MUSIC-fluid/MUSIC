@@ -1,5 +1,5 @@
 function(add_photon_emission)
-    set(photon_revision 6bb0c716fbd69f220799bbabd330595a9463f921)
+    set(photon_revision 9ee6fd5841d2f1e442988fe486546ab4b3f7d8ae)
     if (NOT GIT_FOUND)
         message(FATAL_ERROR "photon_emission=ON requires Git to read the pinned photon package")
     endif ()
