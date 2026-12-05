@@ -105,6 +105,16 @@ enum StrRec {
     kRElectricNormR,
     kREtaQL,
     kREtaQR,
+    // the baryon charges: transverse positions, and their rest energy
+    // (string_baryon_rest_mass): norm and rapidity with its shift
+    kRBXl,
+    kRBYl,
+    kRBXr,
+    kRBYr,
+    kRBENormL,
+    kRBENormR,
+    kRBRapL,
+    kRBRapR,
     // per string, as in the loops of HydroSourceStrings
     kRSkipX,    // n_sigma_skip sigma_x
     kRSkipEta,  // n_sigma_skip sigma_eta
@@ -236,7 +246,9 @@ MD_FN void stringEnergySource(
     MD_GLOBAL const Real *S, int col, Real tau, Real x, Real y, Real eta_s,
     MD_THREAD Real *j_mu) {
     for (int k = 0; k < 4; k++) j_mu[k] = Real(0);
-    if (S[kStrNEnergy] == Real(0) && S[kStrNRemnant] == Real(0)) return;
+    if (S[kStrNEnergy] == Real(0) && S[kStrNRemnant] == Real(0)
+        && S[kStrNBaryon] == Real(0))
+        return;
     const int jBegin = stringColBegin(S, col);
     const int jEnd = stringColEnd(S, col);
     MD_GLOBAL const Real *R0 = S + kStrHead;
@@ -316,6 +328,39 @@ MD_FN void stringEnergySource(
             j_mu[1] += local_e * sinh(flow) * cos(phi);
             j_mu[2] += local_e * sinh(flow) * sin(phi);
             j_mu[3] += local_e * sinh(yEndRap - eta_s) * cosh(flow);
+        }
+    }
+    for (int j = jBegin; j < jEnd; j++) {
+        MD_GLOBAL const Real *it = R0 + stringColAt(S, col, j) * kStrRec;
+        if (it[kRInBaryon] == Real(0)) continue;
+        const Real sigma_x = it[kRSigmaX];
+        const Real sigma_eta = it[kRSigmaEta];
+        const Real skip_dis_x = it[kRSkipX];
+        const Real skip_dis_eta = it[kRSkipEta];
+        for (int side = 0; side < 2; side++) {
+            const Real tauB = it[side == 0 ? kRTauBL : kRTauBR];
+            const Real norm = it[side == 0 ? kRBENormL : kRBENormR];
+            if (norm == Real(0.) || tauB < stringBinStart(tau, dtau)
+                || tauB >= stringBinEnd(tau, dtau))
+                continue;
+            const Real eta_dis = eta_s - it[side == 0 ? kREtaBL : kREtaBR];
+            const Real x_dis = x - it[side == 0 ? kRBXl : kRBXr];
+            const Real y_dis = y - it[side == 0 ? kRBYl : kRBYr];
+            if (fabs(eta_dis) > skip_dis_eta || fabs(x_dis) > skip_dis_x
+                || fabs(y_dis) > skip_dis_x)
+                continue;
+            const Real exp_eta =
+                exp(-eta_dis * eta_dis / (Real(2.) * sigma_eta * sigma_eta));
+            const Real r2 = x_dis * x_dis + y_dis * y_dis;
+            const Real exp_xperp = exp(-r2 / (Real(2.) * sigma_x * sigma_x));
+            const Real flow = preEqFlowFactor_ * sqrt(r2) / sigma_x;
+            const Real yBRap = it[side == 0 ? kRBRapL : kRBRapR];
+            const Real local_e = exp_tau * exp_eta * norm * exp_xperp;
+            const Real phi = atan2(y_dis, x_dis);
+            j_mu[0] += local_e * cosh(yBRap - eta_s) * cosh(flow);
+            j_mu[1] += local_e * sinh(flow) * cos(phi);
+            j_mu[2] += local_e * sinh(flow) * sin(phi);
+            j_mu[3] += local_e * sinh(yBRap - eta_s) * cosh(flow);
         }
     }
     const Real prefactor_tau = Real(1.) / dtau;
@@ -401,9 +446,9 @@ MD_FN Real stringRhobSource(
             if (fabs(eta_dis) <= skip_dis_eta) {
                 Real exp_eta = exp(
                     -(eta_dis * eta_dis) / (Real(2.) * sigma_eta * sigma_eta));
-                Real x_dis = x - it[side == 0 ? kRXl : kRXr];
+                Real x_dis = x - it[side == 0 ? kRBXl : kRBXr];
                 if (fabs(x_dis) <= skip_dis_x) {
-                    Real y_dis = y - it[side == 0 ? kRYl : kRYr];
+                    Real y_dis = y - it[side == 0 ? kRBYl : kRBYr];
                     if (fabs(y_dis) <= skip_dis_x) {
                         Real exp_xperp =
                             exp(-(x_dis * x_dis + y_dis * y_dis)

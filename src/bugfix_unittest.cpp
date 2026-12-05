@@ -2283,9 +2283,14 @@ TEST_CASE("Asymmetric string grids conserve the integrated source totals") {
     const std::string dir = makeTempDir();
     for (const double beamRapidity : {6., 4.6, 4.2}) {
         CAPTURE(beamRapidity);
-        // a cap before the strings form deposits them all at the cap
-        for (const double tauCap : {10., 0.35}) {
+        // a cap before the strings form deposits them all at the cap; with a
+        // baryon rest mass, energy moves from the strings and remnants to
+        // the baryon charges
+        for (int iRun = 0; iRun < 4; iRun++) {
+            const double tauCap = (iRun < 2 ? 10. : 0.35);
+            const double restMass = (iRun % 2 == 0 ? 0. : 0.938);
             CAPTURE(tauCap);
+            CAPTURE(restMass);
             const bool dynamic = beamRapidity != 4.2;
             const bool capped = beamRapidity == 4.6;
             const int profile = dynamic ? 13 : 131;
@@ -2321,6 +2326,7 @@ TEST_CASE("Asymmetric string grids conserve the integrated source totals") {
             CHECK(data.dynamicGridDetermination == dynamic);
             data.initName = file;
             data.stringSourceTauMax = tauCap;
+            data.stringBaryonRestMass = restMass;
             data.use_rhoQS_to_rhoB_ratios = false;
             data.stringSourceSigmaX = 0.48;
             data.stringSourceSigmaEta = 0.35;
@@ -2406,16 +2412,135 @@ TEST_CASE("Asymmetric string grids conserve the integrated source totals") {
             CHECK(pz == doctest::Approx(targetPz).epsilon(1e-9));
             CHECK(baryon == doctest::Approx(0.6).epsilon(1e-9));
             CHECK(charge == doctest::Approx(0.7).epsilon(1e-9));
+            if (restMass > 0.) {
+                const auto &first = *source.get_strings().front();
+                CHECK(first.E_baryon_norm_L > 0.);
+                CHECK(first.E_baryon_norm_R > 0.);  // |B| for B = -0.2
+            }
         }
     }
+}
+
+TEST_CASE("Baryon charges take their rest mass on their string") {
+    // one string, no remnants, a baryon at eta_s = 0.5 with y_B = 0: the
+    // baryon is put at the string's transverse position at eta_s = 0.5, and
+    // takes mN of the string's energy there. The string and the baryon have
+    // no Pz, so the string keeps its shape and loses mN.
+    const std::string dir = makeTempDir();
+    const double mass = 0.312000006;
+    const double energy = mass * 2. * (std::cosh(3.) - std::cosh(1.5));
+    std::ostringstream header;
+    header << std::setprecision(17) << "# net_Pz=0 GeV, total_energy=" << energy
+           << " GeV, Npart=0.01\n# columns\n";
+    const std::string file = writeFile(
+        dir, "strings_baryon_rest_mass.dat",
+        header.str() + "0.312000006 0.2 0.37 0.001 0 0 0 -0.6 0.3 0.8 -0.4 "
+                       "-2 2 -1.5 1.5 0 0 -3 3 0.5 0 0 0 1 0 0 0 0 0\n");
+    const double mN = 0.938;
+    const double tilt = 0.7;
+    // getStringTransverseCoord at eta_s = 0.5
+    const double frac = (0.5 + 2.) / 4.;
+    const double xB = 0.1 + tilt * (0.5 - frac) * (-0.6 - 0.8);
+    const double yB = -0.05 + tilt * (0.5 - frac) * (0.3 + 0.4);
+
+    struct Totals {
+        double E = 0., Pz = 0., xE = 0., yE = 0., B = 0., xB = 0., yB = 0.;
+    };
+    const auto integrate = [&](double restMass) {
+        InitData data = defaultParameters(
+            "Initial_profile 13\nboost_invariant 0\nEta_grid_min -6\n"
+            "Eta_grid_max 6\n");
+        data.initName = file;
+        data.stringBaryonRestMass = restMass;
+        data.use_rhoQS_to_rhoB_ratios = false;
+        data.stringSourceSigmaX = 0.48;
+        data.stringSourceSigmaEta = 0.35;
+        data.stringTransverseShiftFrac = tilt;
+        data.preEqFlowFactor = 0.;
+        data.x_size = 4.0;
+        data.y_size = 4.0;
+        data.delta_x = data.x_size / (data.nx - 1);
+        data.delta_y = data.y_size / (data.ny - 1);
+        data.delta_tau = 0.031;
+        data.resetDtau = false;
+        HydroSourceStrings source(data);
+        REQUIRE(source.get_strings().size() == 1);
+        const auto &str = *source.get_strings().front();
+        if (restMass > 0.) {
+            CHECK(str.x_bl == doctest::Approx(xB).epsilon(1e-12));
+            CHECK(str.y_bl == doctest::Approx(yB).epsilon(1e-12));
+            CHECK(str.E_baryon_norm_L > 0.);
+            CHECK(str.rapidity_shift == 0.);
+        } else {
+            // off: the baryon stays at its end
+            CHECK(str.x_bl == -0.6);
+            CHECK(str.y_bl == 0.3);
+            CHECK(str.E_baryon_norm_L == 0.);
+        }
+        Totals t;
+        const FlowVec u = {1., 0., 0., 0.};
+        const double volume = data.delta_x * data.delta_y * data.delta_eta;
+        for (double tau = 0.;
+             tau <= source.get_source_tau_max() + data.delta_tau;
+             tau += data.delta_tau) {
+            source.prepare_list_for_current_tau_frame(tau);
+            for (int stage = 0; stage < 2; ++stage) {
+                const double tt = tau + stage * data.delta_tau;
+                const double weight = 0.5 * tt * data.delta_tau * volume;
+                for (int ieta = 0; ieta < data.neta; ++ieta) {
+                    const double eta = data.etaAt(ieta);
+                    for (int ix = 0; ix < data.nx; ++ix) {
+                        const double x = data.xAt(ix);
+                        for (int iy = 0; iy < data.ny; ++iy) {
+                            const double y = data.yAt(iy);
+                            EnergyFlowVec j {};
+                            source.get_hydro_energy_source(tt, x, y, eta, u, j);
+                            const double e =
+                                weight * Util::hbarc
+                                * (cosh(eta) * j[0] + sinh(eta) * j[3]);
+                            t.E += e;
+                            t.Pz += weight * Util::hbarc
+                                    * (sinh(eta) * j[0] + cosh(eta) * j[3]);
+                            t.xE += x * e;
+                            t.yE += y * e;
+                            const double b = weight
+                                             * source.get_hydro_rhob_source(
+                                                 tt, x, y, eta, u);
+                            t.B += b;
+                            t.xB += x * b;
+                            t.yB += y * b;
+                        }
+                    }
+                }
+            }
+        }
+        return (t);
+    };
+    const Totals off = integrate(0.);
+    const Totals on = integrate(mN);
+    CHECK(off.E == doctest::Approx(energy).epsilon(1e-9));
+    CHECK(on.E == doctest::Approx(energy).epsilon(1e-9));
+    CHECK(std::abs(on.Pz) < 1e-9 * energy);
+    CHECK(on.B == doctest::Approx(1.).epsilon(1e-9));
+    // the baryon number at the string's transverse position at eta_s = 0.5
+    CHECK(off.xB / off.B == doctest::Approx(-0.6).epsilon(1e-6));
+    CHECK(on.xB / on.B == doctest::Approx(xB).epsilon(1e-6));
+    CHECK(on.yB / on.B == doctest::Approx(yB).epsilon(1e-6));
+    // the string keeps its shape with energy E - mN; mN is at (xB, yB)
+    const double keep = (energy - mN) / energy;
+    CHECK(on.xE == doctest::Approx(keep * off.xE + mN * xB).epsilon(1e-6));
+    CHECK(on.yE == doctest::Approx(keep * off.yE + mN * yB).epsilon(1e-6));
 }
 
 TEST_CASE("Device kernels reproduce the strings source of Advance") {
     // the strings source evaluated on the device from the strings of the
     // tau frame (DeviceHydro::packStrings, kernelStringSource)
     const std::string file = writeDeviceTestStrings();
-    for (int viscous = 0; viscous < 2; viscous++) {
+    for (int iRun = 0; iRun < 4; iRun++) {
+        const int viscous = iRun / 2;
+        const double restMass = (iRun % 2 == 0 ? 0. : 0.938);
         CAPTURE(viscous);
+        CAPTURE(restMass);
         InitData DATA =
             (viscous ? viscousDeviceParameters(0)
                      : idealDeviceParameters(false, 0));
@@ -2429,6 +2554,7 @@ TEST_CASE("Device kernels reproduce the strings source of Advance") {
         DATA.stringSourceSigmaEta = 0.5;
         DATA.preEqFlowFactor = 0.5;
         DATA.tau0 = 0.8;
+        DATA.stringBaryonRestMass = restMass;
         auto source = std::make_shared<HydroSourceStrings>(DATA);
         const auto run = [&](int backend, int gpuFloat,
                              std::shared_ptr<HydroSourceBase> src) {
@@ -2459,6 +2585,23 @@ TEST_CASE("Device kernels reproduce the strings source of Advance") {
         CHECK(effect > 1e-3);   // the strings deposit energy
         CHECK(effectB > 1e-6);  // and baryon number
         CHECK(maxDiff == 0.);
+        if (restMass > 0.) {
+            // the rest mass changes the state
+            bool any = false;
+            for (const auto &q : source->get_strings())
+                any =
+                    any || q->E_baryon_norm_L != 0. || q->E_baryon_norm_R != 0.;
+            CHECK(any);
+            InitData DATAoff = DATA;
+            DATAoff.stringBaryonRestMass = 0.;
+            const auto off =
+                run(0, 0, std::make_shared<HydroSourceStrings>(DATAoff));
+            double change = 0.;
+            for (size_t i = 0; i < host.size(); i++)
+                change = std::max(change, std::abs(host[i] - off[i]));
+            CAPTURE(change);
+            CHECK(change > 1e-6);
+        }
         const auto devF = run(1, 1, source);
         double l1 = 0., norm = 0., l1B = 0., normB = 0.;
         for (size_t i = 0; i < host.size(); i += stride) {

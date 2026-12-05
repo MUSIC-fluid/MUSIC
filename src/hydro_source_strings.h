@@ -18,6 +18,9 @@ struct QCD_string {
     double E_remnant_norm_L = 0., E_remnant_norm_R = 0.;
     double remnant_shift_L = 0., remnant_shift_R = 0.;
     double B_norm_L = 0., B_norm_R = 0.;
+    // the rest mass of the baryon charges (string_baryon_rest_mass)
+    double E_baryon_norm_L = 0., E_baryon_norm_R = 0.;
+    double baryon_shift_L = 0., baryon_shift_R = 0.;
     double Q_norm_L = 0., Q_norm_R = 0.;
     double m_over_sigma;  // m/sigma [fm] sigma is the string tension
 
@@ -37,6 +40,9 @@ struct QCD_string {
     double eta_s_baryon_left, eta_s_baryon_right;
     double y_l_baryon, y_r_baryon;
     double baryon_frac_l, baryon_frac_r;
+    // transverse positions of the baryon charges: the ends (x_pl, ...), or
+    // with string_baryon_rest_mass > 0 the string at their eta_s
+    double x_bl, y_bl, x_br, y_br;
     double tau_Qe_left, tau_Qe_right;
     double Qe_left, Qe_right;
     double eta_s_Qe_left, eta_s_Qe_right;

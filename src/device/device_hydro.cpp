@@ -1512,12 +1512,21 @@ void DeviceHydro::packStrings(
         r[kRElectricNormR] = q.Q_norm_R;
         r[kREtaQL] = q.eta_s_Qe_left;
         r[kREtaQR] = q.eta_s_Qe_right;
+        r[kRBXl] = q.x_bl;
+        r[kRBYl] = q.y_bl;
+        r[kRBXr] = q.x_br;
+        r[kRBYr] = q.y_br;
+        r[kRBENormL] = q.E_baryon_norm_L;
+        r[kRBENormR] = q.E_baryon_norm_R;
+        r[kRBRapL] = q.y_l_baryon + q.baryon_shift_L;
+        r[kRBRapR] = q.y_r_baryon + q.baryon_shift_R;
         r[kRSkipX] = HydroSourceStrings::smearingCutoff * q.sigma_x;
         r[kRSkipEta] = HydroSourceStrings::smearingCutoff * q.sigma_eta;
         buf.insert(buf.end(), r, r + kStrRec);
         // the energy source sits at stringTransverseCoord, within tilt / 2
         // |x_l - x_r| of the centre (the tilt > 0 cap only pulls it in),
-        // the other sources at the ends: plus the skip distance
+        // the baryon charges on it or at the ends, the other sources at the
+        // ends: plus the skip distance
         const double box[2][2] = {{q.x_pl, q.x_pr}, {q.y_pl, q.y_pr}};
         for (int d = 0; d < 2; d++) {
             const double c = 0.5 * (box[d][0] + box[d][1]);

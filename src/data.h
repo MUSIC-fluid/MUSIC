@@ -100,6 +100,10 @@ typedef struct init_data {
     //! string sources later than this proper time (fm/c) are deposited
     //! at this time
     double stringSourceTauMax;
+    //! rest mass (GeV) per unit baryon charge of a string: the baryon is put
+    //! on its string and takes this rest mass (times cosh y_B) from its
+    //! string's energy (0: off)
+    double stringBaryonRestMass;
     double stringTransverseShiftFrac;
     double preEqFlowFactor;
 

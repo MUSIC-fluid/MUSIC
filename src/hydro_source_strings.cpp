@@ -117,6 +117,11 @@ void HydroSourceStrings::read_in_QCD_strings_and_partons() {
                 + std::to_string(line));
         }
 
+        new_string->x_bl = new_string->x_pl;
+        new_string->y_bl = new_string->y_pl;
+        new_string->x_br = new_string->x_pr;
+        new_string->y_br = new_string->y_pr;
+
         if (DATA.Initial_profile == 131) {
             new_string->tau_0 = 0.;
             new_string->eta_s_0 = 0.;
@@ -509,6 +514,12 @@ void HydroSourceStrings::compute_norm_for_strings(
     strings.reserve(QCD_strings_list.size());
     double stringEnergy = 0., stringPz = 0.;
     double remnantEnergy = 0., remnantPz = 0.;
+    // what the sources deposit: with string_baryon_rest_mass > 0, part of the
+    // energy of a string row goes to its baryon charges; the event totals
+    // stay those of the rows
+    double depStringEnergy = 0.;
+    double depRemnantEnergy = 0., depRemnantPz = 0.;
+    const double restMass = DATA.stringBaryonRestMass;
     for (const auto &it : QCD_strings_list) {
         const double sy = it->sigma_eta;
         const double sx = it->sigma_x;
@@ -562,6 +573,50 @@ void HydroSourceStrings::compute_norm_for_strings(
             }
         }
 
+        // the baryon charges: on the string at their eta_s, and their rest
+        // energy taken from the row (the remnant at their end, the string,
+        // the other remnant), up to what the row has
+        double energyDep = energy;
+        double remnantTaken[2] = {0., 0.};
+        double baryonEnergy[2] = {0., 0.};
+        if (restMass > 0.) {
+            const double baryonFrac[2] = {it->baryon_frac_l, it->baryon_frac_r};
+            const double etaB[2] = {
+                it->eta_s_baryon_left, it->eta_s_baryon_right};
+            const double yB[2] = {it->y_l_baryon, it->y_r_baryon};
+            const double remnantE[2] = {
+                it->remnant_l * it->mass * std::cosh(it->y_l),
+                it->remnant_r * it->mass * std::cosh(it->y_r)};
+            double *xB[2] = {&it->x_bl, &it->x_br};
+            double *yBperp[2] = {&it->y_bl, &it->y_br};
+            const auto take = [](double available, double &need) {
+                const double t = std::max(0., std::min(available, need));
+                need -= t;
+                return (t);
+            };
+            for (int side = 0; side < 2; side++) {
+                if (baryonFrac[side] == 0.) continue;
+                const double frac = fraction(etaB[side]);
+                *xB[side] = getStringTransverseCoord(
+                    it->x_pl, it->x_pr, frac, it->string_tilt);
+                *yBperp[side] = getStringTransverseCoord(
+                    it->y_pl, it->y_pr, frac, it->string_tilt);
+                double need =
+                    std::abs(baryonFrac[side]) * restMass * std::cosh(yB[side]);
+                const int other = 1 - side;
+                double t = take(remnantE[side] - remnantTaken[side], need);
+                remnantTaken[side] += t;
+                baryonEnergy[side] += t;
+                t = take(energyDep, need);
+                energyDep -= t;
+                baryonEnergy[side] += t;
+                t = take(remnantE[other] - remnantTaken[other], need);
+                remnantTaken[other] += t;
+                baryonEnergy[side] += t;
+            }
+        }
+        depStringEnergy += energyDep;
+
         double plus = 0., minus = 0.;
         if (energy > 0.) {
             const auto transverse = [&](double frac) {
@@ -591,21 +646,33 @@ void HydroSourceStrings::compute_norm_for_strings(
             if (!(plus > 0. && minus > 0.) || !std::isfinite(plus + minus))
                 throw std::runtime_error(
                     "String energy has no usable grid support");
-            strings.push_back(
-                {energy, plus, minus, 0.5 * (std::log(plus) - std::log(minus)),
-                 it->norm, it->rapidity_shift});
+            if (energyDep > 0.)
+                strings.push_back(
+                    {energyDep, plus, minus,
+                     0.5 * (std::log(plus) - std::log(minus)), it->norm,
+                     it->rapidity_shift});
         }
 
         const auto normalizeEnd =
             [&](double xc, double yc, double stringEnd, double rap,
                 double remnant, double baryonEnd, double baryon,
                 double chargeEnd, double charge, double &remNorm,
-                double &remShift, double &bNorm, double &qNorm) {
+                double &remShift, double &bNorm, double &qNorm, double xb,
+                double yb, double taken, double baryonE, double baryonRap,
+                double &bENorm, double &bShift) {
                 const double remnantMass = remnant * it->mass;
                 if (remnantMass != 0.) {
-                    const double e = remnantMass * std::cosh(rap);
+                    double e = remnantMass * std::cosh(rap);
+                    double pz = remnantMass * std::sinh(rap);
                     remnantEnergy += e;
-                    remnantPz += remnantMass * std::sinh(rap);
+                    remnantPz += pz;
+                    if (taken > 0.) {
+                        const double kept = std::max(0., e - taken);
+                        pz *= kept / e;
+                        e = kept;
+                    }
+                    depRemnantEnergy += e;
+                    depRemnantPz += pz;
                     const double integral =
                         transverseIntegral(x, y, xc, yc, sx, preEqFlowFactor_)
                         * eta.gaussianIntegral(stringEnd, sy);
@@ -614,14 +681,29 @@ void HydroSourceStrings::compute_norm_for_strings(
                          rap, remNorm, remShift});
                 }
                 if (baryon != 0. || charge != 0.) {
-                    const double xy =
-                        x.gaussianIntegral(xc, sx) * y.gaussianIntegral(yc, sx);
+                    const double xyB =
+                        x.gaussianIntegral(xb, sx) * y.gaussianIntegral(yb, sx);
                     if (baryon != 0.)
                         bNorm = sourceNormalization(
-                            baryon, xy * eta.gaussianIntegral(baryonEnd, sy));
-                    if (charge != 0.)
+                            baryon, xyB * eta.gaussianIntegral(baryonEnd, sy));
+                    if (charge != 0.) {
+                        const double xy = x.gaussianIntegral(xc, sx)
+                                          * y.gaussianIntegral(yc, sx);
                         qNorm = sourceNormalization(
                             charge, xy * eta.gaussianIntegral(chargeEnd, sy));
+                    }
+                }
+                if (baryonE > 0.) {
+                    // the baryon's rest energy, a fixed source like a remnant
+                    depRemnantEnergy += baryonE;
+                    depRemnantPz += baryonE * std::tanh(baryonRap);
+                    const double integral =
+                        transverseIntegral(x, y, xb, yb, sx, preEqFlowFactor_)
+                        * eta.gaussianIntegral(baryonEnd, sy);
+                    remnants.push_back(
+                        {baryonE, integral * std::exp(baryonRap),
+                         integral * std::exp(-baryonRap), baryonRap, bENorm,
+                         bShift});
                 }
             };
         normalizeEnd(
@@ -629,13 +711,15 @@ void HydroSourceStrings::compute_norm_for_strings(
             it->eta_s_baryon_left, it->baryon_frac_l, it->eta_s_Qe_left,
             DATA.use_rhoQS_to_rhoB_ratios ? 0. : it->Qe_left,
             it->E_remnant_norm_L, it->remnant_shift_L, it->B_norm_L,
-            it->Q_norm_L);
+            it->Q_norm_L, it->x_bl, it->y_bl, remnantTaken[0], baryonEnergy[0],
+            it->y_l_baryon, it->E_baryon_norm_L, it->baryon_shift_L);
         normalizeEnd(
             it->x_pr, it->y_pr, it->eta_s_right, it->y_r, it->remnant_r,
             it->eta_s_baryon_right, it->baryon_frac_r, it->eta_s_Qe_right,
             DATA.use_rhoQS_to_rhoB_ratios ? 0. : it->Qe_right,
             it->E_remnant_norm_R, it->remnant_shift_R, it->B_norm_R,
-            it->Q_norm_R);
+            it->Q_norm_R, it->x_br, it->y_br, remnantTaken[1], baryonEnergy[1],
+            it->y_r_baryon, it->E_baryon_norm_R, it->baryon_shift_R);
     }
 
     if (!std::isfinite(event_energy))
@@ -695,14 +779,16 @@ void HydroSourceStrings::compute_norm_for_strings(
 
     // Preserve the remnant four-momenta whenever the remaining string
     // four-momentum can be represented by a positive energy source.
-    if (fit(strings, stringEnergy, event_energy - remnantEnergy,
-            event_pz - remnantPz)) {
+    if (fit(strings, depStringEnergy, event_energy - depRemnantEnergy,
+            event_pz - depRemnantPz)) {
         for (const auto &remnant : remnants)
             remnant.norm = sourceNormalization(
                 remnant.energy, 0.5 * (remnant.plus + remnant.minus));
     } else {
         for (const auto &remnant : remnants) strings.push_back(remnant);
-        if (!fit(strings, stringEnergy + remnantEnergy, event_energy, event_pz))
+        if (!fit(
+                strings, depStringEnergy + depRemnantEnergy, event_energy,
+                event_pz))
             throw std::runtime_error(
                 "Invalid total energy or net Pz in string event");
         music_message.warning(
@@ -727,7 +813,9 @@ void HydroSourceStrings::prepare_list_for_current_tau_frame(
     QCD_strings_remnant_list_current_tau.clear();
     for (const auto &it : QCD_strings_list) {
         if (active(it->tau_baryon_left, it->B_norm_L)
-            || active(it->tau_baryon_right, it->B_norm_R))
+            || active(it->tau_baryon_right, it->B_norm_R)
+            || active(it->tau_baryon_left, it->E_baryon_norm_L)
+            || active(it->tau_baryon_right, it->E_baryon_norm_R))
             QCD_strings_baryon_list_current_tau.push_back(it);
         if (active(it->tau_Qe_left, it->Q_norm_L)
             || active(it->tau_Qe_right, it->Q_norm_R))
@@ -760,7 +848,8 @@ void HydroSourceStrings::get_hydro_energy_source(
     const FlowVec &u_mu, EnergyFlowVec &j_mu) const {
     j_mu = {0};
     if (QCD_strings_list_current_tau.size() == 0
-        && QCD_strings_remnant_list_current_tau.size() == 0)
+        && QCD_strings_remnant_list_current_tau.size() == 0
+        && QCD_strings_baryon_list_current_tau.size() == 0)
         return;
 
     const double dtau = DATA.delta_tau;
@@ -849,6 +938,46 @@ void HydroSourceStrings::get_hydro_energy_source(
             j_mu[3] += local_e * sinh(yEndRap - eta_s) * cosh(flow);
         }
     }
+
+    // the rest energy of the baryon charges (string_baryon_rest_mass),
+    // deposited with the baryon number
+    for (auto const &it : QCD_strings_baryon_list_current_tau) {
+        const double sigma_x = it->sigma_x;
+        const double sigma_eta = it->sigma_eta;
+        const double skip_dis_x = n_sigma_skip * sigma_x;
+        const double skip_dis_eta = n_sigma_skip * sigma_eta;
+        for (int side = 0; side < 2; side++) {
+            const double tauB =
+                (side == 0 ? it->tau_baryon_left : it->tau_baryon_right);
+            const double norm =
+                (side == 0 ? it->E_baryon_norm_L : it->E_baryon_norm_R);
+            if (norm == 0. || tauB < stringBinStart(tau, dtau)
+                || tauB >= stringBinEnd(tau, dtau))
+                continue;
+            const double eta_dis =
+                eta_s
+                - (side == 0 ? it->eta_s_baryon_left : it->eta_s_baryon_right);
+            const double x_dis = x - (side == 0 ? it->x_bl : it->x_br);
+            const double y_dis = y - (side == 0 ? it->y_bl : it->y_br);
+            if (std::abs(eta_dis) > skip_dis_eta || std::abs(x_dis) > skip_dis_x
+                || std::abs(y_dis) > skip_dis_x)
+                continue;
+            const double exp_eta =
+                exp(-eta_dis * eta_dis / (2. * sigma_eta * sigma_eta));
+            const double r2 = x_dis * x_dis + y_dis * y_dis;
+            const double exp_xperp = exp(-r2 / (2. * sigma_x * sigma_x));
+            const double flow = preEqFlowFactor_ * sqrt(r2) / sigma_x;
+            const double yBRap =
+                (side == 0 ? it->y_l_baryon + it->baryon_shift_L
+                           : it->y_r_baryon + it->baryon_shift_R);
+            const double local_e = exp_tau * exp_eta * norm * exp_xperp;
+            const double phi = atan2(y_dis, x_dis);
+            j_mu[0] += local_e * cosh(yBRap - eta_s) * cosh(flow);
+            j_mu[1] += local_e * sinh(flow) * cos(phi);
+            j_mu[2] += local_e * sinh(flow) * sin(phi);
+            j_mu[3] += local_e * sinh(yBRap - eta_s) * cosh(flow);
+        }
+    }
     const double prefactor_tau = 1. / dtau;
     const double unit_convert = 1.0 / Util::hbarc;
     const double prefactors = prefactor_tau * unit_convert;
@@ -912,9 +1041,9 @@ double HydroSourceStrings::get_hydro_rhob_source(
                 double exp_eta_left =
                     exp(-(eta_dis * eta_dis) / (2. * sigma_eta * sigma_eta));
 
-                double x_dis = x - it->x_pl;
+                double x_dis = x - it->x_bl;
                 if (std::abs(x_dis) <= skip_dis_x) {
-                    double y_dis = y - it->y_pl;
+                    double y_dis = y - it->y_bl;
                     if (std::abs(y_dis) <= skip_dis_x) {
                         double exp_xperp =
                             exp(-(x_dis * x_dis + y_dis * y_dis)
@@ -960,9 +1089,9 @@ double HydroSourceStrings::get_hydro_rhob_source(
                 double exp_eta_right =
                     exp(-(eta_dis * eta_dis) / (2. * sigma_eta * sigma_eta));
 
-                double x_dis = x - it->x_pr;
+                double x_dis = x - it->x_br;
                 if (std::abs(x_dis) <= skip_dis_x) {
-                    double y_dis = y - it->y_pr;
+                    double y_dis = y - it->y_br;
                     if (std::abs(y_dis) <= skip_dis_x) {
                         double exp_xperp =
                             exp(-(x_dis * x_dis + y_dis * y_dis)
