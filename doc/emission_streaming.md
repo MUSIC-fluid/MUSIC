@@ -105,6 +105,9 @@ The earlier dependency pin was verified with a temporary checkout at
 `57f7897` containing a deliberate compile error in its working copy of
 `PhotonEmission.cpp`. CMake extracted the pinned source and inputs, and
 the resulting snapshot matched the snapshot from the regular checkout.
+CMake now downloads the GitHub archive of `9ee6fd5` instead and checks its
+SHA-256 hash. Its source, parameters and rate tables are identical to
+`git archive` of the same commit.
 
 The test compares equilibrium and total photon spectra and harmonics
 and LO and NLO dilepton spectra and harmonics. The comparison scales

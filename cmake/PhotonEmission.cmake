@@ -1,8 +1,9 @@
 function(add_photon_emission)
     set(photon_revision 9ee6fd5841d2f1e442988fe486546ab4b3f7d8ae)
-    if (NOT GIT_FOUND)
-        message(FATAL_ERROR "photon_emission=ON requires Git to read the pinned photon package")
-    endif ()
+    set(photon_url
+        "https://github.com/chunshen1987/photonEmission_hydroInterface/archive/${photon_revision}.tar.gz")
+    set(photon_sha256
+        bead16d8a1a0cbe4d7da3d9dd0687c5b5e3f42f085c4bbc547f22f02a50b3a2a)
     if (NOT GSL_FOUND)
         message(FATAL_ERROR "photon_emission=ON requires GSL")
     endif ()
@@ -12,31 +13,49 @@ function(add_photon_emission)
         message(FATAL_ERROR "photon_emission=ON requires the patch command")
     endif ()
 
-    # Read the pinned Git tree so the build is independent of the repository's
-    # checked-out branch and local changes. Keep an unpatched snapshot for the
-    # standalone reference and the matching run inputs.
-    set(photon_upstream "${CMAKE_BINARY_DIR}/photon_emission_upstream")
-    set(photon_archive "${CMAKE_BINARY_DIR}/photon_emission_upstream.tar")
-    execute_process(
-        COMMAND "${GIT_EXECUTABLE}" -C "${PHOTON_EMISSION_SOURCE_DIR}"
-                archive --format=tar "--output=${photon_archive}"
-                "${photon_revision}" CMakeLists.txt src parameters.dat ph_rates
-        RESULT_VARIABLE archive_status
-        ERROR_VARIABLE archive_error)
-    if (NOT archive_status STREQUAL "0")
-        message(FATAL_ERROR
-            "Cannot archive photonEmission_hydroInterface at ${photon_revision}. "
-            "Set PHOTON_EMISSION_SOURCE_DIR to a Git repository containing this commit.\n"
-            "${archive_error}")
+    # Download the pinned commit from GitHub and check its hash. The archive
+    # is kept in the build directory, so later configures reuse it. Keep an
+    # unpatched snapshot for the standalone reference and the run inputs.
+    set(photon_archive
+        "${CMAKE_BINARY_DIR}/photonEmission_hydroInterface-${photon_revision}.tar.gz")
+    if (EXISTS "${photon_archive}")
+        file(SHA256 "${photon_archive}" photon_archive_hash)
+        if (NOT photon_archive_hash STREQUAL photon_sha256)
+            file(REMOVE "${photon_archive}")
+        endif ()
     endif ()
-    file(MAKE_DIRECTORY "${photon_upstream}")
-    execute_process(COMMAND "${CMAKE_COMMAND}" -E tar xf "${photon_archive}"
-                    WORKING_DIRECTORY "${photon_upstream}"
+    if (NOT EXISTS "${photon_archive}")
+        message(STATUS "Downloading photonEmission_hydroInterface ${photon_revision}")
+        file(DOWNLOAD "${photon_url}" "${photon_archive}"
+             EXPECTED_HASH SHA256=${photon_sha256}
+             TLS_VERIFY ON
+             STATUS download_status)
+        list(GET download_status 0 download_code)
+        if (NOT download_code EQUAL 0)
+            list(GET download_status 1 download_error)
+            file(REMOVE "${photon_archive}")
+            message(FATAL_ERROR
+                "Cannot download photonEmission_hydroInterface at "
+                "${photon_revision} from ${photon_url}: ${download_error}")
+        endif ()
+    endif ()
+
+    set(photon_extract "${CMAKE_BINARY_DIR}/photon_emission_download")
+    set(photon_upstream "${CMAKE_BINARY_DIR}/photon_emission_upstream")
+    file(REMOVE_RECURSE "${photon_extract}" "${photon_upstream}")
+    file(MAKE_DIRECTORY "${photon_extract}" "${photon_upstream}")
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E tar xzf "${photon_archive}"
+                    WORKING_DIRECTORY "${photon_extract}"
                     RESULT_VARIABLE extract_status)
-    file(REMOVE "${photon_archive}")
-    if (NOT extract_status STREQUAL "0")
+    set(photon_tree
+        "${photon_extract}/photonEmission_hydroInterface-${photon_revision}")
+    if (NOT extract_status STREQUAL "0" OR NOT IS_DIRECTORY "${photon_tree}")
         message(FATAL_ERROR "Cannot extract pinned photon package ${photon_revision}")
     endif ()
+    foreach (entry CMakeLists.txt src parameters.dat ph_rates)
+        file(RENAME "${photon_tree}/${entry}" "${photon_upstream}/${entry}")
+    endforeach ()
+    file(REMOVE_RECURSE "${photon_extract}")
     message(STATUS "Photon emission revision: ${photon_revision}")
 
     # Embed the upstream library statically and give its legacy reader cell
