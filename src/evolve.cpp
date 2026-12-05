@@ -299,7 +299,21 @@ int Evolve::EvolveIt(
                         1, static_cast<int>(
                                DATA.output_evolution_every_N_timesteps / 2)));
                 }
+                // the EM emission strides follow the coarser time step and
+                // grid, so that a frame keeps the time and transverse
+                // extent it had (exactly for even strides, else the
+                // nearest finer one). The frame in progress is flushed
+                // first (above for dtau, in regrid for the grid).
+                const auto halveStride = [](int &stride) {
+                    stride = std::max(1, stride / 2);
+                };
+                if (doubleDtau) {
+                    halveStride(DATA.emission_every_N_timesteps);
+                }
                 if (coarsenGrid) {
+                    // an axis with one cell keeps its spacing
+                    if (DATA.nx > 1) halveStride(DATA.emission_every_N_x);
+                    if (DATA.ny > 1) halveStride(DATA.emission_every_N_y);
                     grid_info.noteRegrid(*fpCurr, tau);
                     regrid(0., true, {});
                 }
@@ -324,6 +338,13 @@ int Evolve::EvolveIt(
                                   << ", ny = " << DATA.ny
                                   << ", x_size = " << DATA.x_size
                                   << " fm, y_size = " << DATA.y_size << " fm";
+                }
+                if (emission) {
+                    music_message << ", EM emission every "
+                                  << DATA.emission_every_N_timesteps
+                                  << " steps, " << DATA.emission_every_N_x
+                                  << " x " << DATA.emission_every_N_y
+                                  << " cells";
                 }
                 music_message.flush("info");
             }

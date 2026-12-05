@@ -131,9 +131,9 @@ hydro_dict = {
     'output_hydro_debug_info': 1,                 # flag to output additional evolution information for debuging
     'turn_on_EM_emission': 0,                        # compute thermal photons and dileptons in memory
     'emission_parameter_file': 'photonParameters.input', # photonEmission_hydroInterface settings
-    'emission_every_N_timesteps': 1,             # hydro steps represented by one emission slice
-    'emission_every_N_x': 1,                     # hydro cells represented by one sample in x
-    'emission_every_N_y': 1,                     # hydro cells represented by one sample in y
+    'emission_every_N_timesteps': 1,             # hydro steps represented by one emission slice (halved with each beastMode dtau doubling)
+    'emission_every_N_x': 1,                     # hydro cells represented by one sample in x (halved with each beastMode 3 coarsening)
+    'emission_every_N_y': 1,                     # hydro cells represented by one sample in y (halved with each beastMode 3 coarsening)
     'emission_every_N_eta': 1,                   # hydro cells represented by one sample in eta_s (3D)
     'emission_emin': 0.0,                        # emit from cells with e > emission_emin (GeV/fm^3); hydro runs until all cells are below it
     'EM_Rate_T_sw': 0.180,                       # lower QGP/hadron-gas switching temperature (GeV)

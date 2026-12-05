@@ -49,6 +49,18 @@ The photon package continues to apply its temperature cuts. The defaults
 use the MUSIC viscous stresses and baryon chemical potential. Polyakov-loop
 suppression is off and transverse flow remains enabled.
 
+With `beastMode` 2 and 3 the strides follow the grid, so that a frame keeps
+its time and transverse extent. Each doubling of Δτ halves
+`emission_every_N_timesteps`. Each coarsening of the transverse grid halves
+`emission_every_N_x` and `emission_every_N_y`. Even strides keep the extent
+exactly. Odd strides use integer division, with a minimum of 1, which gives
+the nearest finer extent. The beastMode message after a change gives the new
+strides. In a beastMode 3 run with strides 4/4/4, frames covered
+4 × 0.02 = 0.08 fm/c and 12 × 17 samples both before and after the
+coarsening to 2 × 0.04 fm/c. Enlarging the grid widens dx at a fixed
+cell count and leaves the strides unchanged. The strides read from the input
+are those in `music_parameters.dat`.
+
 `emission_emin` (GeV/fm³) drops sampled cells with e ≤ `emission_emin`
 before the temperature cuts. With a positive value and freeze-out on,
 the run continues past the freeze-out of every cell. It ends at the first
