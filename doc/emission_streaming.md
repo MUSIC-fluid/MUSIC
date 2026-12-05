@@ -11,10 +11,10 @@ The full-evolution parameter update was tested on `EMWrapper`
 based on `69c0806`. The latest dependency update was tested on `gpu`
 based on `a54da29`. The external package and its rate tables are pinned to
 `photonEmission_hydroInterface` commit
-`719c5329e4397d5c5b9d6551eccbb93ef00aab47`. The online path uses the
+`8f6563a6371f2f91374b1d0c7ba3c6d316a38770`. The online path uses the
 upstream streaming API, which shares the MUSIC 3D rate integrator and
 spectrum output with the standalone executable.
-[Photon package revision](https://github.com/chunshen1987/photonEmission_hydroInterface/commit/719c5329e4397d5c5b9d6551eccbb93ef00aab47)
+[Photon package revision](https://github.com/chunshen1987/photonEmission_hydroInterface/commit/8f6563a6371f2f91374b1d0c7ba3c6d316a38770)
 
 MUSIC obtains T, μB, p and cₛ² from its EoS. It passes T and μB in GeV,
 e + p in GeV/fm³, and shear and bulk stresses divided by e + p. The five
@@ -169,6 +169,14 @@ file, and checks `EM_nphi ≥ 2 EM_vnOrder − 1` when it reads the input. The
 integration test runs LO dileptons with α_s = 0.3 from the MUSIC input
 against the standalone reference, and a run with dileptons off whose
 photon spectra match the default run exactly.
+
+Commit `8f6563a` adds `ParameterReader::setRatePath`. MUSIC uses
+`parameters.dat` and `ph_rates/` from the run directory when present and
+otherwise the downloaded copy in the build directory
+(`MUSIC_PHOTON_DATA_DIR`). The integration test passed at `8f6563a`
+with the same maximum scaled error, 1.52 × 10⁻⁷, and the embedding patch
+no longer changes the rate path. Each flushed frame reports how many
+sampled cells it sends to the package.
 
 The embedding patch was also checked against the unmodified executable
 at `9ee6fd5` in HDF5 mode. The fixture had a 3 × 3 transverse grid
