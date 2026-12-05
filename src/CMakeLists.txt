@@ -83,6 +83,11 @@ endif (cuda)
 
 add_library(${libname} SHARED ${SOURCES})
 target_link_libraries (${libname} ${METAL_LIBS} ${CUDA_LIBS} ${OPENMP_LIBS} ${PHOTON_LIBS})
+if (photon_emission)
+    # the fallback for parameters.dat and ph_rates/ not found in the run dir
+    target_compile_definitions(${libname} PRIVATE
+        MUSIC_PHOTON_DATA_DIR="${PHOTON_DATA_DIR}")
+endif ()
 if (APPLE)
     set(CompileFlags "${CompileFlags} -DAPPLE")
 endif (APPLE)

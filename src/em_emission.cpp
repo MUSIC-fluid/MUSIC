@@ -16,14 +16,60 @@
 #include "grid_info.h"
 #include "util.h"
 
+#ifndef MUSIC_PHOTON_DATA_DIR
+#define MUSIC_PHOTON_DATA_DIR "."
+#endif
+
+namespace {
+
+bool isFile(const std::string &path) {
+    struct stat info;
+    return stat(path.c_str(), &info) == 0 && S_ISREG(info.st_mode);
+}
+
+bool isDirectory(const std::string &path) {
+    struct stat info;
+    return stat(path.c_str(), &info) == 0 && S_ISDIR(info.st_mode);
+}
+
+}  // namespace
+
 EMEmission::EMEmission(const InitData &data) : data_(data) {
     if (data_.emission_every_N_timesteps < 1 || data_.emission_every_N_x < 1
         || data_.emission_every_N_y < 1 || data_.emission_every_N_eta < 1) {
         throw std::invalid_argument("EM emission strides must be positive.");
     }
 
+    // Use the photon parameter file and the rate tables in the run directory
+    // if they are there, otherwise the copies in the photon package that
+    // CMake downloaded. A relative parameter file is looked up in both.
+    const std::string dataDir = MUSIC_PHOTON_DATA_DIR;
+    std::string parameterFile = data_.emission_parameter_file;
+    if (!isFile(parameterFile) && !parameterFile.empty()
+        && parameterFile[0] != '/' && isFile(dataDir + "/" + parameterFile)) {
+        parameterFile = dataDir + "/" + parameterFile;
+    }
+    if (!isFile(parameterFile)) {
+        throw std::invalid_argument(
+            "Cannot find the EM emission parameter file "
+            + data_.emission_parameter_file + " in the run directory or in "
+            + dataDir + ".");
+    }
+    std::string ratePath = "ph_rates/";
+    if (!isDirectory(ratePath)) ratePath = dataDir + "/ph_rates/";
+    if (!isDirectory(ratePath)) {
+        throw std::invalid_argument(
+            "Cannot find the EM emission rate tables ph_rates/ in the run "
+            "directory or in "
+            + dataDir + ".");
+    }
+    music_message << "Photon parameters: " << parameterFile
+                  << ", rate tables: " << ratePath;
+    music_message.flush("info");
+
     auto parameters = std::make_shared<ParameterReader>();
-    parameters->readFromFile(data_.emission_parameter_file);
+    parameters->readFromFile(parameterFile);
+    parameters->setRatePath(ratePath);
     parameters->setVal("hydro_flag", static_cast<int>(HydroReadMode::Music));
     // The photon package uses these bounds for its differential output bins.
     // The stream itself accepts every hydro slice through the end of evolution.
@@ -107,6 +153,7 @@ void EMEmission::sampleFrame(
     const double area = data_.delta_x * data_.delta_y;
     const double eMin = data_.emission_emin / Util::hbarc;  // fm^-4
     ThermalVec thermal;
+    frameCells_ = 0;
     for (int ie = 0; ie < fields.nEta();) {
         const int ne = std::min(strideEta, fields.nEta() - ie);
         const double eta =
@@ -123,6 +170,7 @@ void EMEmission::sampleFrame(
                 const int idx = fields.getFieldIdx(
                     sx, iy + (ny - 1) / 2, ie + (ne - 1) / 2);
                 ix += nx;
+                ++frameCells_;
 
                 const double e = fields.e_[idx];  // fm^-4
                 if (e <= eMin) continue;
@@ -169,6 +217,18 @@ void EMEmission::sampleFrame(
 }
 
 void EMEmission::flushFrame() {
+    if (steps_ > 0) {
+        const std::size_t nEta = data_.boost_invariant ? eta_.size() : 1;
+        music_message << "tau = " << frameTau_ << " fm: " << samples_.size()
+                      << " of " << frameCells_
+                      << " sampled cells sent to photon emission";
+        if (data_.boost_invariant) {
+            music_message << " (x " << nEta
+                          << " eta points = " << samples_.size() * nEta << ")";
+        }
+        music_message << ", " << steps_ << " time steps";
+        music_message.flush("info");
+    }
     for (const auto &sample : samples_) {
         const double volume = timeVolume_ * sample.spatialVolume;  // fm^4
         if (data_.boost_invariant) {

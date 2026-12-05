@@ -57,6 +57,8 @@ function(add_photon_emission)
     endforeach ()
     file(REMOVE_RECURSE "${photon_extract}")
     message(STATUS "Photon emission revision: ${photon_revision}")
+    # MUSIC falls back to this copy of parameters.dat and ph_rates/
+    set(PHOTON_DATA_DIR "${photon_upstream}" PARENT_SCOPE)
 
     # Embed the upstream library statically and give its legacy reader cell
     # type a distinct name so both hydro interfaces can share a translation unit.

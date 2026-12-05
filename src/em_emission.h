@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "data.h"
+#include "pretty_ostream.h"
 
 class Cell_info;
 class EOS;
@@ -40,6 +41,9 @@ class EMEmission {
     double frameTau_ = 0.;
     double timeVolume_ = 0.;
     std::vector<Sample> samples_;
+    int frameCells_ = 0;  // grid cells looked at in the current frame
+
+    pretty_ostream music_message {std::string("💡 EMEmission")};
 
     void sampleFrame(const Fields &fields, const EOS &eos, Cell_info &grid);
 };
