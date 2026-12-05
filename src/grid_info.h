@@ -226,6 +226,13 @@ class Cell_info {
     void get_LRF_shear_stress_tensor(
         const Fields &cell, const int Idx, const double eta_s,
         ShearVisVecLRF &res);
+
+    //! This function computes pi^{\mu\nu} in the Cartesian coordinates of
+    //! the cell at space-time rapidity eta_s, as tt, tx, ty, tz, xx, xy, xz,
+    //! yy, yz, zz
+    void get_Cartesian_shear_stress_tensor(
+        const Fields &arena, const int Idx, const double eta_s,
+        std::array<double, 10> &res) const;
 };
 
 #endif  // SRC_GRID_INFO_H_

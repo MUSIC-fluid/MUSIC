@@ -3,6 +3,7 @@
 
 #include <PhotonEmission.h>
 
+#include <array>
 #include <memory>
 #include <vector>
 
@@ -29,6 +30,7 @@ class EMEmission {
   private:
     struct Sample {
         fluidCell_3D_new cell;
+        std::array<double, 10> pi;  // Cartesian pi^{mu nu}/(e + P)
         double x;
         double spatialVolume;
     };

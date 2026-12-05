@@ -105,10 +105,10 @@ The result will be an executable named **`MUSIChydro`**.
 
 The optional build requires GSL, HDF5, the `patch` command, and network
 access at the first configure. CMake downloads the fixed
-`photonEmission_hydroInterface` commit `8f6563a` from GitHub, checks the
+`photonEmission_hydroInterface` commit `2c35d3c` from GitHub, checks the
 archive's SHA-256 hash, and uses the package's native streaming API. The
 archive (about 18 MB) stays in the build directory for later configures.
-MUSIC links a static build of the photon library. [Pinned photon package commit](https://github.com/chunshen1987/photonEmission_hydroInterface/commit/8f6563a6371f2f91374b1d0c7ba3c6d316a38770)
+MUSIC links a static build of the photon library. [Pinned photon package commit](https://github.com/chunshen1987/photonEmission_hydroInterface/commit/2c35d3cbee7fc35b62bc333aa44938b3a08df2fe)
 
 ```bash
 cmake -S . -B build/emission -DCMAKE_BUILD_TYPE=Release -Dphoton_emission=ON

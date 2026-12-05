@@ -195,20 +195,19 @@ void EMEmission::sampleFrame(
                 cell.uz =
                     fields.u_[3][idx] * coshEta + fields.u_[0][idx] * sinhEta;
 
+                // The photon package takes the shear stress in the cell's
+                // Cartesian frame, so no boost to the rest frame is needed.
+                std::array<double, 10> pi = {};
                 if (data_.EM_include_viscosity && data_.turn_on_shear) {
-                    ShearVisVecLRF pi;
-                    grid.get_LRF_shear_stress_tensor(fields, idx, eta, pi);
-                    cell.pi11 = pi[0] / norm;
-                    cell.pi12 = pi[1] / norm;
-                    cell.pi13 = pi[2] / norm;
-                    cell.pi22 = pi[3] / norm;
-                    cell.pi23 = pi[4] / norm;
+                    grid.get_Cartesian_shear_stress_tensor(
+                        fields, idx, eta, pi);
+                    for (auto &component : pi) component /= norm;
                 }
                 if (data_.EM_include_viscosity && data_.turn_on_bulk)
                     cell.bulkPi = fields.piBulk_[idx] / norm;
 
                 samples_.push_back(
-                    {cell, data_.xAt(sx), area * nx * ny * dEta});
+                    {cell, pi, data_.xAt(sx), area * nx * ny * dEta});
             }
             iy += ny;
         }
@@ -234,11 +233,12 @@ void EMEmission::flushFrame() {
         if (data_.boost_invariant) {
             for (std::size_t i = 0; i < eta_.size(); ++i) {
                 emission_->addMusicCell(
-                    sample.cell, frameTau_, sample.x, volume * etaWeight_[i],
-                    eta_[i]);
+                    sample.cell, sample.pi, frameTau_, sample.x,
+                    volume * etaWeight_[i], eta_[i]);
             }
         } else {
-            emission_->addMusicCell(sample.cell, frameTau_, sample.x, volume);
+            emission_->addMusicCell(
+                sample.cell, sample.pi, frameTau_, sample.x, volume);
         }
     }
     samples_.clear();

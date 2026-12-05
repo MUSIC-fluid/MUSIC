@@ -11,14 +11,20 @@ The full-evolution parameter update was tested on `EMWrapper`
 based on `69c0806`. The latest dependency update was tested on `gpu`
 based on `a54da29`. The external package and its rate tables are pinned to
 `photonEmission_hydroInterface` commit
-`8f6563a6371f2f91374b1d0c7ba3c6d316a38770`. The online path uses the
+`2c35d3cbee7fc35b62bc333aa44938b3a08df2fe`. The online path uses the
 upstream streaming API, which shares the MUSIC 3D rate integrator and
 spectrum output with the standalone executable.
-[Photon package revision](https://github.com/chunshen1987/photonEmission_hydroInterface/commit/8f6563a6371f2f91374b1d0c7ba3c6d316a38770)
+[Photon package revision](https://github.com/chunshen1987/photonEmission_hydroInterface/commit/2c35d3cbee7fc35b62bc333aa44938b3a08df2fe)
 
 MUSIC obtains T, μB, p and cₛ² from its EoS. It passes T and μB in GeV,
-e + p in GeV/fm³, and shear and bulk stresses divided by e + p. The five
-independent shear components are in the fluid rest frame. In 3D MUSIC
+e + p in GeV/fm³, and shear and bulk stresses divided by e + p. The shear
+stress is passed as the ten Cartesian components of π^μν at the cell's ηₛ,
+which the package uses directly, so it is not boosted to the fluid rest
+frame and back. MUSIC rebuilds W^τμ and W^ηη from transversality and
+tracelessness after every update, so the tensor is already transverse and
+traceless. This uses the Cartesian `addMusicCell` overload added in
+`2c35d3c`. The emission outputs changed by at most 4.5 × 10⁻¹⁰ of each
+file's maximum. In 3D MUSIC
 converts the stored rapidity velocity to Cartesian uᶻ using
 uᶻ = `u^tau sinh(eta_s) + (tau u^eta) cosh(eta_s)`. The boost-invariant
 path uses the ηₛ = 0 slice and evaluates each rapidity quadrature node

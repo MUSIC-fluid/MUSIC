@@ -3281,6 +3281,39 @@ void Cell_info::output_momentum_anisotropy_vs_tau(
     of3.close();
 }
 
+namespace {
+
+//! pi^{mu nu} in Cartesian coordinates from the Milne components W^{mu nu}
+//! (with the tau factors MUSIC stores) at cosh and sinh of eta_s
+void cartesianShearTensor(
+    const ViscousVec &ShearVisVec, const double cosh_eta, const double sinh_eta,
+    double (&pi_tz)[4][4]) {
+    pi_tz[0][0] =
+        (ShearVisVec[0] * cosh_eta * cosh_eta
+         + 2. * ShearVisVec[3] * cosh_eta * sinh_eta
+         + ShearVisVec[9] * sinh_eta * sinh_eta);
+    pi_tz[0][1] = ShearVisVec[1] * cosh_eta + ShearVisVec[6] * sinh_eta;
+    pi_tz[0][2] = ShearVisVec[2] * cosh_eta + ShearVisVec[8] * sinh_eta;
+    pi_tz[0][3] =
+        (ShearVisVec[0] * cosh_eta * sinh_eta
+         + ShearVisVec[3] * (cosh_eta * cosh_eta + sinh_eta * sinh_eta)
+         + ShearVisVec[9] * sinh_eta * cosh_eta);
+    pi_tz[1][0] = pi_tz[0][1];
+    pi_tz[1][1] = ShearVisVec[4];
+    pi_tz[1][2] = ShearVisVec[5];
+    pi_tz[1][3] = ShearVisVec[1] * sinh_eta + ShearVisVec[6] * cosh_eta;
+    pi_tz[2][0] = pi_tz[0][2];
+    pi_tz[2][1] = pi_tz[1][2];
+    pi_tz[2][2] = ShearVisVec[7];
+    pi_tz[2][3] = ShearVisVec[2] * sinh_eta + ShearVisVec[8] * cosh_eta;
+    pi_tz[3][0] = pi_tz[0][3];
+    pi_tz[3][1] = pi_tz[1][3];
+    pi_tz[3][2] = pi_tz[2][3];
+    pi_tz[3][3] = pi_tz[0][0] - pi_tz[1][1] - pi_tz[2][2];
+}
+
+}  // namespace
+
 void Cell_info::get_LRF_shear_stress_tensor(
     const Fields &arena, const int Idx, const double eta_s,
     ShearVisVecLRF &res) {
@@ -3307,28 +3340,7 @@ void Cell_info::get_LRF_shear_stress_tensor(
         ShearVisVec[i] = arena.Wmunu_[i][Idx];
     }
     double pi_tz[4][4];
-    pi_tz[0][0] =
-        (ShearVisVec[0] * cosh_eta * cosh_eta
-         + 2. * ShearVisVec[3] * cosh_eta * sinh_eta
-         + ShearVisVec[9] * sinh_eta * sinh_eta);
-    pi_tz[0][1] = ShearVisVec[1] * cosh_eta + ShearVisVec[6] * sinh_eta;
-    pi_tz[0][2] = ShearVisVec[2] * cosh_eta + ShearVisVec[8] * sinh_eta;
-    pi_tz[0][3] =
-        (ShearVisVec[0] * cosh_eta * sinh_eta
-         + ShearVisVec[3] * (cosh_eta * cosh_eta + sinh_eta * sinh_eta)
-         + ShearVisVec[9] * sinh_eta * cosh_eta);
-    pi_tz[1][0] = pi_tz[0][1];
-    pi_tz[1][1] = ShearVisVec[4];
-    pi_tz[1][2] = ShearVisVec[5];
-    pi_tz[1][3] = ShearVisVec[1] * sinh_eta + ShearVisVec[6] * cosh_eta;
-    pi_tz[2][0] = pi_tz[0][2];
-    pi_tz[2][1] = pi_tz[1][2];
-    pi_tz[2][2] = ShearVisVec[7];
-    pi_tz[2][3] = ShearVisVec[2] * sinh_eta + ShearVisVec[8] * cosh_eta;
-    pi_tz[3][0] = pi_tz[0][3];
-    pi_tz[3][1] = pi_tz[1][3];
-    pi_tz[3][2] = pi_tz[2][3];
-    pi_tz[3][3] = pi_tz[0][0] - pi_tz[1][1] - pi_tz[2][2];
+    cartesianShearTensor(ShearVisVec, cosh_eta, sinh_eta, pi_tz);
     double pi_LRF[4][4];
     for (int i = 1; i < 3; i++) {
         for (int j = i; j < 4; j++) {
@@ -3360,4 +3372,17 @@ void Cell_info::get_LRF_shear_stress_tensor(
     res[5] = q_LRF[1];
     res[6] = q_LRF[2];
     res[7] = q_LRF[3];
+}
+
+void Cell_info::get_Cartesian_shear_stress_tensor(
+    const Fields &arena, const int Idx, const double eta_s,
+    std::array<double, 10> &res) const {
+    ViscousVec ShearVisVec;
+    for (unsigned int i = 0; i < ShearVisVec.size(); i++) {
+        ShearVisVec[i] = arena.Wmunu_[i][Idx];
+    }
+    double pi_tz[4][4];
+    cartesianShearTensor(ShearVisVec, cosh(eta_s), sinh(eta_s), pi_tz);
+    res = {pi_tz[0][0], pi_tz[0][1], pi_tz[0][2], pi_tz[0][3], pi_tz[1][1],
+           pi_tz[1][2], pi_tz[1][3], pi_tz[2][2], pi_tz[2][3], pi_tz[3][3]};
 }
