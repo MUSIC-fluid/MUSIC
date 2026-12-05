@@ -43,7 +43,9 @@ class EMEmission {
     double frameTau_ = 0.;
     double timeVolume_ = 0.;
     std::vector<Sample> samples_;
-    int frameCells_ = 0;  // grid cells looked at in the current frame
+    int frameCells_ = 0;
+    int threads_ = 1;  // most threads that may add cells to emission_  // grid
+                       // cells looked at in the current frame
 
     pretty_ostream music_message {std::string("💡 EMEmission")};
 

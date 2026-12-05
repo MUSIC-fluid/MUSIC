@@ -105,10 +105,10 @@ The result will be an executable named **`MUSIChydro`**.
 
 The optional build requires GSL, HDF5, the `patch` command, and network
 access at the first configure. CMake downloads the fixed
-`photonEmission_hydroInterface` commit `2c35d3c` from GitHub, checks the
+`photonEmission_hydroInterface` commit `2dad007` from GitHub, checks the
 archive's SHA-256 hash, and uses the package's native streaming API. The
 archive (about 18 MB) stays in the build directory for later configures.
-MUSIC links a static build of the photon library. [Pinned photon package commit](https://github.com/chunshen1987/photonEmission_hydroInterface/commit/2c35d3cbee7fc35b62bc333aa44938b3a08df2fe)
+MUSIC links a static build of the photon library. [Pinned photon package commit](https://github.com/chunshen1987/photonEmission_hydroInterface/commit/2dad007e4093d3170e5135ceef90f0c85abd9524)
 
 ```bash
 cmake -S . -B build/emission -DCMAKE_BUILD_TYPE=Release -Dphoton_emission=ON
@@ -120,8 +120,9 @@ Each emission stride defaults to 1.
 
 ```text
 turn_on_EM_emission 1
-emission_parameter_file parameters.dat
+emission_parameter_file photonParameters.input
 EM_Rate_T_sw 0.180
+EM_delta_y_max 3
 emission_every_N_timesteps 4
 emission_every_N_x 2
 emission_every_N_y 2
@@ -131,7 +132,8 @@ store_hydro_info_in_memory 0
 ```
 
 Run from a dedicated event directory containing the MUSIC input and its
-initial conditions. MUSIC reads the photon package's `parameters.dat` (or the
+initial conditions. MUSIC reads the photon package's `photonParameters.input`
+(the file was called `parameters.dat` before photon commit `02e4267`; or the
 `emission_parameter_file` given) and `ph_rates/` from the event directory if
 they are there, and otherwise from `build/emission/photon_emission_upstream/`,
 the copy CMake downloaded. It prints which files it uses. Set `HYDROPROGRAMPATH` to the MUSIC repository path if the EoS requires
@@ -147,7 +149,11 @@ and uses the first hydro slice in each time block. A sample carries
 the four-volume of its block, including the Milne factor `tau` and the actual size
 of any partial block. The emission accumulator retains at most one sampled
 slice. Estimate the effect of the sampling approximation by comparing with
-smaller strides. For boost-invariant evolution, the photon package's
+smaller strides. `EM_delta_y_max` (default 3, as in the package) skips
+the momentum rapidities more than this far from a cell's longitudinal flow
+rapidity; 0 or less evaluates every pair. MUSIC adds the sampled cells to the
+package from its OpenMP threads (`OMP_NUM_THREADS`); the results are
+reproducible for a fixed thread count. For boost-invariant evolution, the photon package's
 `neta`, `eta_i` and `eta_f` set the rapidity quadrature. In 3+1D,
 `emission_every_N_eta` controls sampling along the hydro `eta_s` axis.
 

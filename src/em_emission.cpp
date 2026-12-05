@@ -1,5 +1,11 @@
 #include "em_emission.h"
 
+#ifdef _OPENMP
+#include <omp.h>
+#else
+#define omp_get_max_threads() 1
+#endif
+
 #include <gauss_quadrature.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -86,6 +92,7 @@ EMEmission::EMEmission(const InitData &data) : data_(data) {
     parameters->setVal("photon_q_f", data_.EM_photon_q_f);
     parameters->setVal("photon_y_i", data_.EM_photon_y_i);
     parameters->setVal("photon_y_f", data_.EM_photon_y_f);
+    parameters->setVal("delta_y_max", data_.EM_delta_y_max);
     parameters->setVal("dilepton_mass_i", data_.EM_dilepton_mass_i);
     parameters->setVal("dilepton_mass_f", data_.EM_dilepton_mass_f);
     parameters->setVal("dilepton_y_i", data_.EM_dilepton_y_i);
@@ -129,6 +136,9 @@ EMEmission::EMEmission(const InitData &data) : data_(data) {
         || access("results", W_OK | X_OK) != 0) {
         throw std::runtime_error("Cannot write EM observables in results/.");
     }
+    // The package keeps one accumulator per thread, sized here: cells may be
+    // added from at most this many threads.
+    threads_ = omp_get_max_threads();
     emission_.reset(new PhotonEmission(parameters));
 }
 
@@ -228,13 +238,19 @@ void EMEmission::flushFrame() {
         music_message << ", " << steps_ << " time steps";
         music_message.flush("info");
     }
-    for (const auto &sample : samples_) {
+    // Each thread adds its cells to its own accumulator in the package. The
+    // static schedule gives every thread the same cells in every run, so the
+    // results are reproducible for a fixed number of threads.
+    const long nSamples = static_cast<long>(samples_.size());
+#pragma omp parallel for schedule(static) num_threads(threads_)
+    for (long i = 0; i < nSamples; ++i) {
+        const Sample &sample = samples_[i];
         const double volume = timeVolume_ * sample.spatialVolume;  // fm^4
         if (data_.boost_invariant) {
-            for (std::size_t i = 0; i < eta_.size(); ++i) {
+            for (std::size_t k = 0; k < eta_.size(); ++k) {
                 emission_->addMusicCell(
                     sample.cell, sample.pi, frameTau_, sample.x,
-                    volume * etaWeight_[i], eta_[i]);
+                    volume * etaWeight_[k], eta_[k]);
             }
         } else {
             emission_->addMusicCell(

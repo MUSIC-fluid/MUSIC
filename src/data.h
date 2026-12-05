@@ -295,7 +295,7 @@ typedef struct init_data {
     bool store_hydro_info_in_memory;
 
     bool turn_on_EM_emission = false;
-    std::string emission_parameter_file = "parameters.dat";
+    std::string emission_parameter_file = "photonParameters.input";
     int emission_every_N_timesteps = 1;
     int emission_every_N_x = 1;
     int emission_every_N_y = 1;
@@ -311,6 +311,9 @@ typedef struct init_data {
     double EM_photon_q_f = 4.0;
     double EM_photon_y_i = 0.;
     double EM_photon_y_f = 0.;
+    // a cell emits only at momentum rapidities within EM_delta_y_max of its
+    // longitudinal flow rapidity (<= 0: no cut)
+    double EM_delta_y_max = 3.;
     double EM_dilepton_mass_i = 1.0;  // GeV
     double EM_dilepton_mass_f = 3.0;
     double EM_dilepton_y_i = 0.;

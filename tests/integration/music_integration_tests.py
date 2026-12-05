@@ -1817,7 +1817,7 @@ def test_emission(r):
     if not r.photon_source or not r.photon_exe:
         raise TestSkipped("requires --photon-source and --photon-exe")
     rates = os.path.join(r.photon_source, "ph_rates")
-    template = os.path.join(r.photon_source, "parameters.dat")
+    template = os.path.join(r.photon_source, "photonParameters.input")
     check(os.path.isdir(rates) and os.path.isfile(template),
           "missing photon parameters or rate tables")
     acceptance = {
@@ -1826,6 +1826,9 @@ def test_emission(r):
         "photon_y_i": -0.5, "photon_y_f": 0.5,
         "dilepton_mass_i": 0.5, "dilepton_mass_f": 2.,
         "dilepton_y_i": -0.35, "dilepton_y_f": 0.65, "dileptonType": 1,
+        # Cuts some (rapidity, cell) pairs: 3D cells reach |eta_s| = 0.8 and
+        # the boost-invariant eta quadrature reaches |eta_s| = 3.
+        "delta_y_max": 0.9,
     }
     # MUSIC input names of the photon package settings above.
     def music_name(key):
@@ -1852,7 +1855,8 @@ def test_emission(r):
                 dst.write("{} = {}\n".format(key, value))
 
     def run_reference(directory, evolution, extra=None):
-        setup(directory, "parameters.dat", dict(settings, **(extra or {})))
+        setup(directory, "photonParameters.input",
+              dict(settings, **(extra or {})))
         results = os.path.join(directory, "results")
         os.mkdir(results)
         evolution.tofile(os.path.join(results, "evolution_all_xyeta.dat"))
@@ -1890,7 +1894,8 @@ def test_emission(r):
             report("{} {} max scaled error".format(label, name),
                    np.max(abs(a - b) / scale), 3e-5)
 
-    def run_hydro(name, boost_invariant, em_settings=None, **overrides):
+    def run_hydro(name, boost_invariant, em_settings=None, threads=None,
+                  **overrides):
         directory = r.workdir("emission_" + name)
         os.symlink(os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 "..", "..", "EOS"),
@@ -1924,7 +1929,7 @@ def test_emission(r):
             output_evolution_e_cut=0.02)
         params.update({music_name(k): v for k, v in acceptance.items()})
         params.update(overrides)
-        log, _, _ = r.run(directory, params)
+        log, _, _ = r.run(directory, params, threads=threads)
         check(os.path.isfile(os.path.join(directory, "em_parameters.dat")),
               "hydro cleanup removed the emission input")
         return directory, log
@@ -2014,6 +2019,27 @@ def test_emission(r):
     run_reference(reference, np.fromfile(
         os.path.join(bi, "evolution_all_xyeta.dat"), dtype=np.float32))
     compare_spectra(bi, reference, "boost invariant")
+
+    # MUSIC adds the cells to the package from several OpenMP threads, each
+    # accumulating separately. A fixed thread count gives identical output
+    # in every run; another count changes only the summation order, seen
+    # in the seventh digit of the text output at most.
+    def spectra(directory):
+        return {name: read_table(os.path.join(directory, "results"), name)
+                for name in ("photon_total_Spvn.dat",
+                             "Dilepton_QGPNLO_Spvn_eq_MInvpTdiff.dat")}
+    runs = {}
+    for label, threads in (("1", 1), ("4", 4), ("4_repeat", 4)):
+        runs[label], _ = run_hydro(
+            "boost_invariant_threads_" + label, True, threads=threads,
+            emission_every_N_eta=4)
+    serial, parallel, repeat = (spectra(runs[k]) for k in ("1", "4", "4_repeat"))
+    for name in serial:
+        check(np.array_equal(parallel[name], repeat[name]),
+              "4-thread emission is not reproducible in " + name)
+        report("boost invariant 1 vs 4 threads {} max diff / max".format(name),
+               np.max(abs(parallel[name] - serial[name]))
+               / np.max(abs(serial[name])), 1e-6)
 
     # An explicit upper switching temperature and an equilibrium-only run
     # should also propagate from MUSIC to the photon package.

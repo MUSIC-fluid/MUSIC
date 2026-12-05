@@ -511,7 +511,7 @@ InitData read_in_parameters(std::string input_file) {
     parameter_list.turn_on_EM_emission =
         getFlag(input_file, "turn_on_EM_emission", 0);
     parameter_list.emission_parameter_file = Util::getStringParameter(
-        input_file, "emission_parameter_file", "parameters.dat");
+        input_file, "emission_parameter_file", "photonParameters.input");
     parameter_list.emission_every_N_timesteps =
         getParameter(input_file, "emission_every_N_timesteps", 1);
     parameter_list.emission_every_N_x =
@@ -541,6 +541,8 @@ InitData read_in_parameters(std::string input_file) {
         getParameter(input_file, "EM_photon_y_i", parameter_list.EM_photon_y_i);
     parameter_list.EM_photon_y_f =
         getParameter(input_file, "EM_photon_y_f", parameter_list.EM_photon_y_f);
+    parameter_list.EM_delta_y_max = getParameter(
+        input_file, "EM_delta_y_max", parameter_list.EM_delta_y_max);
     parameter_list.EM_dilepton_mass_i = getParameter(
         input_file, "EM_dilepton_mass_i", parameter_list.EM_dilepton_mass_i);
     parameter_list.EM_dilepton_mass_f = getParameter(
@@ -1225,6 +1227,10 @@ void check_parameters(InitData &parameter_list, std::string input_file) {
                 "Invalid EM momentum or invariant-mass acceptance.");
             exit(1);
         }
+        if (!std::isfinite(parameter_list.EM_delta_y_max)) {
+            music_message.error("EM_delta_y_max must be finite.");
+            exit(1);
+        }
         if (parameter_list.EM_dileptonType != 0
             && parameter_list.EM_dileptonType != 1) {
             music_message.error(
@@ -1620,6 +1626,7 @@ void writeParameterFile(
     field("EM_photon_q_f", Util::shortestDouble(DATA.EM_photon_q_f));
     field("EM_photon_y_i", Util::shortestDouble(DATA.EM_photon_y_i));
     field("EM_photon_y_f", Util::shortestDouble(DATA.EM_photon_y_f));
+    field("EM_delta_y_max", Util::shortestDouble(DATA.EM_delta_y_max));
     field("EM_dilepton_mass_i", Util::shortestDouble(DATA.EM_dilepton_mass_i));
     field("EM_dilepton_mass_f", Util::shortestDouble(DATA.EM_dilepton_mass_f));
     field("EM_dilepton_y_i", Util::shortestDouble(DATA.EM_dilepton_y_i));

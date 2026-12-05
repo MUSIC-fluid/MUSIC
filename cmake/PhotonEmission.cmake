@@ -1,9 +1,9 @@
 function(add_photon_emission)
-    set(photon_revision 2c35d3cbee7fc35b62bc333aa44938b3a08df2fe)
+    set(photon_revision 2dad007e4093d3170e5135ceef90f0c85abd9524)
     set(photon_url
         "https://github.com/chunshen1987/photonEmission_hydroInterface/archive/${photon_revision}.tar.gz")
     set(photon_sha256
-        947e1e6c965e249f0b32a6612a153d94e4cdf15e5c3165ffe389d11dd0e7984f)
+        ce04fabb3566b3a6b97fff875a3ad9ac86a79a0c95bf5bf8de544fbe1bdf90cd)
     if (NOT GSL_FOUND)
         message(FATAL_ERROR "photon_emission=ON requires GSL")
     endif ()
@@ -52,12 +52,12 @@ function(add_photon_emission)
     if (NOT extract_status STREQUAL "0" OR NOT IS_DIRECTORY "${photon_tree}")
         message(FATAL_ERROR "Cannot extract pinned photon package ${photon_revision}")
     endif ()
-    foreach (entry CMakeLists.txt src parameters.dat ph_rates)
+    foreach (entry CMakeLists.txt src photonParameters.input ph_rates)
         file(RENAME "${photon_tree}/${entry}" "${photon_upstream}/${entry}")
     endforeach ()
     file(REMOVE_RECURSE "${photon_extract}")
     message(STATUS "Photon emission revision: ${photon_revision}")
-    # MUSIC falls back to this copy of parameters.dat and ph_rates/
+    # MUSIC falls back to this copy of photonParameters.input and ph_rates/
     set(PHOTON_DATA_DIR "${photon_upstream}" PARENT_SCOPE)
 
     # Embed the upstream library statically and give its legacy reader cell

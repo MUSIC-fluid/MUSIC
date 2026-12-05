@@ -130,7 +130,7 @@ hydro_dict = {
 
     'output_hydro_debug_info': 1,                 # flag to output additional evolution information for debuging
     'turn_on_EM_emission': 0,                        # compute thermal photons and dileptons in memory
-    'emission_parameter_file': 'parameters.dat', # photonEmission_hydroInterface settings
+    'emission_parameter_file': 'photonParameters.input', # photonEmission_hydroInterface settings
     'emission_every_N_timesteps': 1,             # hydro steps represented by one emission slice
     'emission_every_N_x': 1,                     # hydro cells represented by one sample in x
     'emission_every_N_y': 1,                     # hydro cells represented by one sample in y
@@ -144,6 +144,7 @@ hydro_dict = {
     'EM_photon_q_f': 4.0,                        # maximum transverse momentum for photons and dileptons (GeV)
     'EM_photon_y_i': 0.0,                        # minimum photon momentum rapidity
     'EM_photon_y_f': 0.0,                        # maximum photon momentum rapidity
+    'EM_delta_y_max': 3.0,                       # emit only at momentum rapidities within this of the cell's flow rapidity (<= 0: no cut)
     'EM_dilepton_mass_i': 1.0,                   # minimum dilepton invariant mass (GeV)
     'EM_dilepton_mass_f': 3.0,                   # maximum dilepton invariant mass (GeV)
     'EM_dilepton_y_i': 0.0,                      # minimum dilepton momentum rapidity

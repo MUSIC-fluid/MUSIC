@@ -11,10 +11,10 @@ The full-evolution parameter update was tested on `EMWrapper`
 based on `69c0806`. The latest dependency update was tested on `gpu`
 based on `a54da29`. The external package and its rate tables are pinned to
 `photonEmission_hydroInterface` commit
-`2c35d3cbee7fc35b62bc333aa44938b3a08df2fe`. The online path uses the
+`2dad007e4093d3170e5135ceef90f0c85abd9524`. The online path uses the
 upstream streaming API, which shares the MUSIC 3D rate integrator and
 spectrum output with the standalone executable.
-[Photon package revision](https://github.com/chunshen1987/photonEmission_hydroInterface/commit/2c35d3cbee7fc35b62bc333aa44938b3a08df2fe)
+[Photon package revision](https://github.com/chunshen1987/photonEmission_hydroInterface/commit/2dad007e4093d3170e5135ceef90f0c85abd9524)
 
 MUSIC obtains T, μB, p and cₛ² from its EoS. It passes T and μB in GeV,
 e + p in GeV/fm³, and shear and bulk stresses divided by e + p. The shear
@@ -183,6 +183,41 @@ otherwise the downloaded copy in the build directory
 with the same maximum scaled error, 1.52 × 10⁻⁷, and the embedding patch
 no longer changes the rate path. Each flushed frame reports how many
 sampled cells it sends to the package.
+
+## Photon package `2dad007`: OpenMP, rapidity cut, renamed parameter file
+
+This pin brings in the package's OpenMP cell loops (`b5d149e`), the
+rapidity cut `delta_y_max` (`6861305`, default 3 since `02e4267`), the
+rename of `parameters.dat` to `photonParameters.input` (`02e4267`) and
+the HDF5 writer fix (`8eb4059`). `2dad007` reverts `bbe3447`, which
+had the standalone 3D driver shift each cell by its `eta_s`. MUSIC's
+`output_evolution_data=2` file already holds the Cartesian lab-frame
+`u^z`, so the shift boosted every cell twice, and this test's 3D
+comparisons failed by 60% in the photon yields.
+
+- `EM_delta_y_max` (default 3) sets `delta_y_max`. The integration test
+  uses 0.9, which removes pairs in both the 3D runs (|ηₛ| ≤ 0.8 against
+  y ∈ [−0.5, 0.5]) and the boost-invariant ηₛ quadrature (|ηₛ| ≤ 3). The
+  largest scaled error against the standalone reference is 1.8 × 10⁻⁷.
+- `emission_parameter_file` defaults to `photonParameters.input`, and CMake
+  extracts that file. A run directory with only an old `parameters.dat` needs
+  `emission_parameter_file parameters.dat`.
+- OpenMP. MUSIC's `CMAKE_CXX_FLAGS` carry its OpenMP flags into the photon
+  sources, so the library is compiled with `-fopenmp` and its OpenMP calls
+  resolve to the runtime MUSIC links. With Apple Clang, `MUSIChydro` and
+  `libmusic.dylib` load one runtime, Homebrew's `libomp`. The package's own
+  `use_openmp` option is not set in the embedded build, so it links no
+  second runtime. The package keeps one accumulator per thread, sized by
+  `omp_get_max_threads()` when it is constructed. `EMEmission` records that
+  number and runs `flushFrame` as a static parallel loop over the samples
+  with at most that many threads. All calls into the emission happen
+  outside MUSIC's own parallel regions.
+- Thread checks in the integration test: the boost-invariant run at 1 and
+  4 threads differs by at most 4 × 10⁻¹⁸ of the maximum, and two 4-thread
+  runs write identical spectra. On an Apple M4 (4 performance cores), a
+  boost-invariant run with `EM_np 16`, `EM_nphi 32`, `EM_nrapidity 5` and
+  no cut took 1.06 s on 1 thread, 0.49 s on 4 and 0.42 s on 8. The hydro
+  alone took 0.04 s.
 
 The embedding patch was also checked against the unmodified executable
 at `9ee6fd5` in HDF5 mode. The fixture had a 3 × 3 transverse grid

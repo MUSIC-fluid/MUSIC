@@ -1,14 +1,4 @@
---- a/PhotonEmission.cpp
-+++ b/PhotonEmission.cpp
-@@ -298,7 +298,7 @@
-     std::vector<double> volume(eta_count, 0);
-     double **pi_tensor_lab = createA2DMatrix(4, 4, 0.);
- 
--    fluidCell *fluidCellptr = new fluidCell;
-+    HydroEmissionFluidCell *fluidCellptr = new HydroEmissionFluidCell;
- 
-     const int Eqtb_length = eta_count * nrapidity * np * nphi;
-     Eq_localrest_Tb.resize(Eqtb_length, 0);
+diff --color -ru a/CMakeLists.txt b/CMakeLists.txt
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -18,7 +18,8 @@
@@ -21,31 +11,10 @@
  target_link_libraries(${libname} ${HDF5_LIBRARIES} ${GSL_LIBRARIES})
  if (link_with_lib)
      add_executable(${exename} main.cpp)
---- a/data_struct.h
-+++ b/data_struct.h
-@@ -13,7 +13,7 @@
-     Music = 2,  // MUSIC output_evolution_data = 2
- };
- 
--struct fluidCell {
-+struct HydroEmissionFluidCell {
-     float ed, sd, temperature, pressure;
-     float vx, vy, vz;
-     float pi[4][4];
---- a/Hydroinfo_MUSIC.h
-+++ b/Hydroinfo_MUSIC.h
-@@ -54,7 +54,7 @@
- 
-     void readHydroData(HydroReadMode read_mode);
-     void getHydroValues(
--        double x, double y, double z, double t, fluidCell *info);
-+        double x, double y, double z, double t, HydroEmissionFluidCell *info);
-     void get_hydro_cell_info_3d(
-         std::size_t cell_id, fluidCell_3D_new &info) const;
-     void output_temperature_evolution(std::string filename_base);
+diff --color -ru a/Hydroinfo_MUSIC.cpp b/Hydroinfo_MUSIC.cpp
 --- a/Hydroinfo_MUSIC.cpp
 +++ b/Hydroinfo_MUSIC.cpp
-@@ -210,8 +210,8 @@
+@@ -214,8 +214,8 @@
  }
  
  void Hydroinfo_MUSIC::getHydroValues(
@@ -56,7 +25,7 @@
      if (cells_.empty() || t <= std::abs(z)) return;
  
      const double tau = std::sqrt((t - z) * (t + z));
-@@ -310,7 +310,7 @@
+@@ -314,7 +314,7 @@
          std::ofstream output(filename.str());
          for (int ix = 0; ix < nx_; ++ix) {
              for (int iy = 0; iy < ny_; ++iy) {
@@ -65,6 +34,58 @@
                  getHydroValues(
                      x_min_ + ix * dx_, y_min_ + iy * dy_, 0., tau, &info);
                  output << std::scientific << std::setw(16)
+diff --color -ru a/Hydroinfo_MUSIC.h b/Hydroinfo_MUSIC.h
+--- a/Hydroinfo_MUSIC.h
++++ b/Hydroinfo_MUSIC.h
+@@ -55,7 +55,7 @@
+ 
+     void readHydroData(HydroReadMode read_mode);
+     void getHydroValues(
+-        double x, double y, double z, double t, fluidCell *info);
++        double x, double y, double z, double t, HydroEmissionFluidCell *info);
+     // getHydroValues builds its lookup index on first use. Call this before
+     // querying from several threads.
+     void prepareInterpolation();
+diff --color -ru a/Hydroinfo_h5.cpp b/Hydroinfo_h5.cpp
+--- a/Hydroinfo_h5.cpp
++++ b/Hydroinfo_h5.cpp
+@@ -429,7 +429,7 @@
+ }
+ 
+ void HydroinfoH5::getHydroinfoOnlattice(
+-    int frameIdx, int xIdx, int yIdx, fluidCell* fluidCellptr) {
++    int frameIdx, int xIdx, int yIdx, HydroEmissionFluidCell* fluidCellptr) {
+     if (frameIdx < 0 || frameIdx >= grid_Framenum || xIdx < 0
+         || xIdx > (grid_XH - grid_XL) || yIdx < 0
+         || yIdx > (grid_YH - grid_YL)) {
+@@ -469,7 +469,7 @@
+ }
+ 
+ void HydroinfoH5::getHydroinfo(
+-    double tau, double x, double y, fluidCell* fluidCellptr) {
++    double tau, double x, double y, HydroEmissionFluidCell* fluidCellptr) {
+     double eps = 1e-10;
+     if (tau < grid_Tau0 - eps || tau > grid_Taumax + eps || x < grid_X0 - eps
+         || x > grid_Xmax + eps || y < grid_Y0 - eps || y > grid_Ymax + eps) {
+@@ -540,7 +540,7 @@
+     }
+ }
+ 
+-void HydroinfoH5::setZero_fluidCell(fluidCell* fluidCellptr) {
++void HydroinfoH5::setZero_fluidCell(HydroEmissionFluidCell* fluidCellptr) {
+     fluidCellptr->ed = 0.0e0;
+     fluidCellptr->sd = 0.0e0;
+     fluidCellptr->vx = 0.0e0;
+@@ -551,7 +551,7 @@
+     fluidCellptr->muB = 0.;
+ }
+ 
+-void HydroinfoH5::clearViscousFields(fluidCell* cell) {
++void HydroinfoH5::clearViscousFields(HydroEmissionFluidCell* cell) {
+     for (auto& row : cell->pi) {
+         for (auto& component : row) component = 0.;
+     }
+diff --color -ru a/Hydroinfo_h5.h b/Hydroinfo_h5.h
 --- a/Hydroinfo_h5.h
 +++ b/Hydroinfo_h5.h
 @@ -38,7 +38,7 @@
@@ -76,7 +97,7 @@
  
    public:
      HydroinfoH5();
-@@ -94,9 +94,10 @@
+@@ -94,9 +94,9 @@
      double getHydrogridXmax() { return (grid_Xmax); };
      double getHydrogridYmax() { return (grid_Ymax); };
      void getHydroinfoOnlattice(
@@ -84,47 +105,32 @@
 -    void getHydroinfo(double tau, double x, double y, fluidCell *fluidCellptr);
 -    void setZero_fluidCell(fluidCell *fluidCellptr);
 +        int frameIdx, int xIdx, int yIdx, HydroEmissionFluidCell *fluidCellptr);
-+    void getHydroinfo(
-+        double tau, double x, double y, HydroEmissionFluidCell *fluidCellptr);
++    void getHydroinfo(double tau, double x, double y, HydroEmissionFluidCell *fluidCellptr);
 +    void setZero_fluidCell(HydroEmissionFluidCell *fluidCellptr);
  
      double cubeInterpShell(
          int idx_x, int idx_y, int idx_z, double x, double y, double z,
---- a/Hydroinfo_h5.cpp
-+++ b/Hydroinfo_h5.cpp
-@@ -428,7 +428,7 @@
- }
+diff --color -ru a/PhotonEmission.cpp b/PhotonEmission.cpp
+--- a/PhotonEmission.cpp
++++ b/PhotonEmission.cpp
+@@ -412,7 +412,7 @@
+             const double x_local = gridX0 + i * gridDx;
+             const double y_local = gridY0 + j * gridDy;
  
- void HydroinfoH5::getHydroinfoOnlattice(
--    int frameIdx, int xIdx, int yIdx, fluidCell* fluidCellptr) {
-+    int frameIdx, int xIdx, int yIdx, HydroEmissionFluidCell* fluidCellptr) {
-     if (frameIdx < 0 || frameIdx >= grid_Framenum || xIdx < 0
-         || xIdx > (grid_XH - grid_XL) || yIdx < 0
-         || yIdx > (grid_YH - grid_YL)) {
-@@ -468,7 +468,7 @@
- }
+-            fluidCell cell {};
++            HydroEmissionFluidCell cell {};
+             if (hydro_mode == HydroReadMode::Hdf5) {
+                 hydroinfo_h5_ptr->getHydroinfo(
+                     tau_local, x_local, y_local, &cell);
+diff --color -ru a/data_struct.h b/data_struct.h
+--- a/data_struct.h
++++ b/data_struct.h
+@@ -13,7 +13,7 @@
+     Music = 2,  // MUSIC output_evolution_data = 2
+ };
  
- void HydroinfoH5::getHydroinfo(
--    double tau, double x, double y, fluidCell* fluidCellptr) {
-+    double tau, double x, double y, HydroEmissionFluidCell* fluidCellptr) {
-     double eps = 1e-10;
-     if (tau < grid_Tau0 - eps || tau > grid_Taumax + eps || x < grid_X0 - eps
-         || x > grid_Xmax + eps || y < grid_Y0 - eps || y > grid_Ymax + eps) {
-@@ -539,7 +539,7 @@
-     }
- }
- 
--void HydroinfoH5::setZero_fluidCell(fluidCell* fluidCellptr) {
-+void HydroinfoH5::setZero_fluidCell(HydroEmissionFluidCell* fluidCellptr) {
-     fluidCellptr->ed = 0.0e0;
-     fluidCellptr->sd = 0.0e0;
-     fluidCellptr->vx = 0.0e0;
-@@ -550,7 +550,7 @@
-     fluidCellptr->muB = 0.;
- }
- 
--void HydroinfoH5::clearViscousFields(fluidCell* cell) {
-+void HydroinfoH5::clearViscousFields(HydroEmissionFluidCell* cell) {
-     for (auto& row : cell->pi) {
-         for (auto& component : row) component = 0.;
-     }
+-struct fluidCell {
++struct HydroEmissionFluidCell {
+     float ed, sd, temperature, pressure;
+     float vx, vy, vz;
+     float pi[4][4];
