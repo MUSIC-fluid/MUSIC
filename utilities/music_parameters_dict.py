@@ -135,6 +135,7 @@ hydro_dict = {
     'emission_every_N_x': 1,                     # hydro cells represented by one sample in x
     'emission_every_N_y': 1,                     # hydro cells represented by one sample in y
     'emission_every_N_eta': 1,                   # hydro cells represented by one sample in eta_s (3D)
+    'emission_emin': 0.0,                        # emit from cells with e > emission_emin (GeV/fm^3); hydro runs until all cells are below it
     'EM_Rate_T_sw': 0.180,                       # lower QGP/hadron-gas switching temperature (GeV)
     'EM_Rate_T_sw_high': 0.0,                    # upper switching temperature (GeV), 0 uses EM_Rate_T_sw
     'EM_include_viscosity': 1,                   # include viscous photon corrections

@@ -300,6 +300,9 @@ typedef struct init_data {
     int emission_every_N_x = 1;
     int emission_every_N_y = 1;
     int emission_every_N_eta = 1;
+    // only cells with e > emission_emin emit; with turn_on_EM_emission the
+    // run continues until every cell is below it (GeV/fm^3, 0: no cut)
+    double emission_emin = 0.;
     double EM_Rate_T_sw = 0.180;       // GeV
     double EM_Rate_T_sw_high = 0.180;  // defaults to EM_Rate_T_sw
     bool EM_include_viscosity = true;

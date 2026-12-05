@@ -43,6 +43,13 @@ The photon package continues to apply its temperature cuts. The defaults
 use the MUSIC viscous stresses and baryon chemical potential. Polyakov-loop
 suppression is off and transverse flow remains enabled.
 
+`emission_emin` (GeV/fm³) drops sampled cells with e ≤ `emission_emin`
+before the temperature cuts. With a positive value and freeze-out on,
+the run continues past the freeze-out of every cell. It ends at the first
+freeze-out search that finds every cell below both the freeze-out energy
+density and `emission_emin`. With `output_evolution_data` 2–4, the run
+waits for the larger of `emission_emin` and `output_evolution_e_cut`.
+
 ## Reproduction
 
 Use the bundled photon parameters and rates from the revision above.
@@ -120,7 +127,13 @@ host run.
 | 3D coarse | Standalone reader with expanded representative cells | 2.93 × 10⁻⁹ |
 | Boost invariant | Standalone boost-invariant reader on matching hydro samples | 7.27 × 10⁻⁸ |
 | 3D blend with viscous corrections disabled | Standalone reader with the same blend and viscosity flag | 8.08 × 10⁻¹⁰ |
+| 3D with `emission_emin 2` | Standalone reader on the history written with `output_evolution_e_cut 2` | 8.72 × 10⁻¹⁰ |
 | 3D coarse with `gpu_backend 1` | Coarse host run with `gpu_backend 0` | Identical at output precision |
+
+A boost-invariant run with freeze-out at 1.5 GeV/fm³ and checks every five
+steps stops after 36 steps with emission off. With `emission_emin 0.3`
+it repeats the same steps and continues to step 91, where the maximum e is
+0.272 GeV/fm³.
 
 With the native streaming API at `6bb0c71`, these comparisons passed
 again. All 620 spectrum and harmonic files from the five MUSIC runs

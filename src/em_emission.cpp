@@ -102,6 +102,7 @@ void EMEmission::sampleFrame(
     const int strideEta =
         data_.boost_invariant ? 1 : data_.emission_every_N_eta;
     const double area = data_.delta_x * data_.delta_y;
+    const double eMin = data_.emission_emin / Util::hbarc;  // fm^-4
     ThermalVec thermal;
     for (int ie = 0; ie < fields.nEta();) {
         const int ne = std::min(strideEta, fields.nEta() - ie);
@@ -121,7 +122,7 @@ void EMEmission::sampleFrame(
                 ix += nx;
 
                 const double e = fields.e_[idx];  // fm^-4
-                if (e <= 0.) continue;
+                if (e <= eMin) continue;
                 eos.getThermalVariables(
                     e, fields.rhob_[idx], fields.rhoq_[idx], fields.rhos_[idx],
                     thermal);

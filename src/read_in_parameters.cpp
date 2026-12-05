@@ -520,6 +520,8 @@ InitData read_in_parameters(std::string input_file) {
         getParameter(input_file, "emission_every_N_y", 1);
     parameter_list.emission_every_N_eta =
         getParameter(input_file, "emission_every_N_eta", 1);
+    parameter_list.emission_emin =
+        getParameter(input_file, "emission_emin", parameter_list.emission_emin);
     parameter_list.EM_Rate_T_sw =
         getParameter(input_file, "EM_Rate_T_sw", parameter_list.EM_Rate_T_sw);
     parameter_list.EM_Rate_T_sw_high =
@@ -1161,6 +1163,10 @@ void check_parameters(InitData &parameter_list, std::string input_file) {
             music_message.error("EM emission strides must be positive.");
             exit(1);
         }
+        if (!(parameter_list.emission_emin >= 0.)) {
+            music_message.error("emission_emin must be non-negative.");
+            exit(1);
+        }
         const double low = parameter_list.EM_Rate_T_sw;
         const double high = parameter_list.EM_Rate_T_sw_high;
         if (!(0.140 <= low && low <= high && high <= 0.180)) {
@@ -1581,6 +1587,7 @@ void writeParameterFile(
     field("emission_every_N_x", std::to_string(DATA.emission_every_N_x));
     field("emission_every_N_y", std::to_string(DATA.emission_every_N_y));
     field("emission_every_N_eta", std::to_string(DATA.emission_every_N_eta));
+    field("emission_emin", Util::shortestDouble(DATA.emission_emin));
     field("EM_Rate_T_sw", Util::shortestDouble(DATA.EM_Rate_T_sw));
     field("EM_Rate_T_sw_high", Util::shortestDouble(DATA.EM_Rate_T_sw_high));
     field("EM_include_viscosity", std::to_string(DATA.EM_include_viscosity));

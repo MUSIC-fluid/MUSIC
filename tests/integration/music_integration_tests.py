@@ -1878,6 +1878,9 @@ def test_emission(r):
 
     def run_hydro(name, boost_invariant, **overrides):
         directory = r.workdir("emission_" + name)
+        os.symlink(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                "..", "..", "EOS"),
+                   os.path.join(directory, "EOS"))
         # These standalone settings must not restrict or change MUSIC emission.
         # Also exercise construction when the photon file omits time bounds.
         setup(directory, "em_parameters.dat", dict(
@@ -1977,12 +1980,60 @@ def test_emission(r):
 
     # An explicit upper switching temperature and an equilibrium-only run
     # should also propagate from MUSIC to the photon package.
+    base_settings = dict(settings)
     blend, _ = run_hydro("blend", False, EM_Rate_T_sw_high=0.175,
                          EM_include_viscosity=0)
     settings.update(T_sw_high=0.175, HydroinfoVisflag=0)
     reference = r.workdir("emission_disk_blend")
     run_reference(reference, history)
     compare_spectra(blend, reference, "3D blend without viscous corrections")
+
+    # emission_emin drops the cells at or below it. The history written with
+    # the same e cut holds exactly the cells that emit.
+    settings.clear()
+    settings.update(base_settings)
+    emin = 2.
+    cut, _ = run_hydro("emin", False, output_evolution_data=2,
+                       output_evolution_e_cut=emin, emission_emin=emin)
+    check(float(_read_parameter_file(cut)[2]["emission_emin"]) == emin,
+          "emission_emin is not recorded")
+    cut_history = np.fromfile(os.path.join(cut, "evolution_all_xyeta.dat"),
+                              dtype=np.float32)
+    check(len(cut_history) < len(history), "the e cut removed no cell")
+    reference = r.workdir("emission_disk_emin")
+    run_reference(reference, cut_history)
+    compare_spectra(cut, reference, "3D emission_emin")
+    yields = [read_table(os.path.join(d, "results"),
+                         "photon_total_Spvn.dat")[:, 1] for d in (cut, fine)]
+    check(np.all(yields[0] <= yields[1]) and np.any(yields[0] < yields[1]),
+          "emission_emin did not reduce the photon yield")
+
+    # With freeze-out on, the run continues past the freeze-out of every cell
+    # until every cell is also below emission_emin.
+    def run_until_frozen(name, **overrides):
+        _, log = run_hydro(
+            name, True, Total_evolution_time_tau=20., Delta_Tau=0.05,
+            **dict(freeze_out_params(1.5), **overrides))
+        return log, [float(v) for v in
+                     re.findall(r"eps_max = (\S+) GeV/fm\^3", log)]
+
+    log0, e0 = run_until_frozen("stop_freezeout", turn_on_EM_emission=0)
+    check("All cells frozen out" in log0 and " and e < " not in log0,
+          "the run without emission did not stop at freeze-out")
+    log1, e1 = run_until_frozen("stop_emin", emission_emin=0.3)
+    check("All cells frozen out and e < 0.3 GeV/fm^3. Exiting." in log1,
+          "the emission run did not stop at emission_emin")
+    # The check runs with the freeze-out search, every 5 steps here, and
+    # the log may print the maximum more than once per step.
+    below = [i for i, e in enumerate(e1) if e < 0.3]
+    check(below and e1[-1] < 0.3 and len(e1) - below[0] <= 12,
+          "the emission run did not stop when every cell fell below "
+          "emission_emin")
+    print("    max e at the stop: {:.3g} GeV/fm^3 after {} steps without "
+          "emission, {:.3g} GeV/fm^3 after {} steps with emission_emin 0.3"
+          .format(e0[-1], len(e0), e1[-1], len(e1)))
+    check(len(e1) > len(e0) and e1[:len(e0)] == e0,
+          "emission_emin should only extend the same evolution")
 
 
 TESTS = [

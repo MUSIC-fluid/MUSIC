@@ -158,6 +158,7 @@ sampling.
 
 | MUSIC setting | What it controls |
 | --- | --- |
+| `emission_emin` | Energy density cut in GeV/fm³. Only cells with e > `emission_emin` emit. With freeze-out on, the run continues after every cell has frozen out until every cell is also below `emission_emin`. The check runs with each freeze-out search, so the run can stop up to one freeze-out interval late. The default, 0, keeps every cell with e > 0 and stops at freeze-out. |
 | `EM_Rate_T_sw` | QGP–hadron-gas switching temperature in GeV. Defaults to 0.180. |
 | `EM_Rate_T_sw_high` | Upper end of an optional linear blend. The default, 0, uses `EM_Rate_T_sw` for a sharp switch. Both effective temperatures must be between 0.140 and 0.180 GeV. |
 | `EM_include_viscosity`, `EM_turn_on_muB` | Include the viscous stresses and baryon chemical potential supplied by MUSIC. Both default to 1. |

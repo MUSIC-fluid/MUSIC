@@ -740,16 +740,24 @@ int Evolve::EvolveIt(
         }
         if (frozen == 1 && tau > source_tau_max) {
             syncAll();
-            if (DATA.outputEvolutionData > 1 && DATA.outputEvolutionData < 5) {
+            // the run also waits for the cells above an energy cut: the
+            // evolution output cut, and the EM emission cut
+            const bool evolutionCut =
+                DATA.outputEvolutionData > 1 && DATA.outputEvolutionData < 5;
+            const bool emissionCut =
+                DATA.turn_on_EM_emission && DATA.emission_emin > 0.;
+            double eCut = 0.;  // GeV/fm^3
+            if (evolutionCut) eCut = DATA.output_evolution_e_cut;
+            if (emissionCut) eCut = std::max(eCut, DATA.emission_emin);
+            if (evolutionCut || emissionCut) {
                 double emax_loc = 0.;
                 double Tmax_curr = 0.;
                 double nB_max_curr = 0.;
                 grid_info.get_maximum_energy_density(
                     *fpCurr, emax_loc, nB_max_curr, Tmax_curr);
-                if (emax_loc < DATA.output_evolution_e_cut) {
-                    music_message << "All cells e < "
-                                  << DATA.output_evolution_e_cut
-                                  << " GeV/fm^3.";
+                if (emax_loc < eCut) {
+                    music_message << "All cells frozen out and e < " << eCut
+                                  << " GeV/fm^3. Exiting.";
                     music_message.flush("info");
                     break;
                 }
