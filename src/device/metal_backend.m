@@ -106,7 +106,11 @@ static int buildPipelines(
     if (@available(macOS 15.0, *)) {
         opt.mathMode = MTLMathModeSafe;
     } else {
+        // the fallback for older macOS; deprecated, not removed, in 15.0
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
         opt.fastMathEnabled = NO;
+#pragma clang diagnostic pop
     }
     if (macros != nil) opt.preprocessorMacros = macros;
     NSError *e = nil;
