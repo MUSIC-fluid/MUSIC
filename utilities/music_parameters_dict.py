@@ -149,11 +149,14 @@ hydro_dict = {
     'EM_dilepton_y_i': 0.0,                      # minimum dilepton momentum rapidity
     'EM_dilepton_y_f': 1.0,                      # maximum dilepton momentum rapidity
     'EM_dileptonType': 0,                        # electron (0), muon (1)
-    'EM_np': 20,                                 # transverse momentum quadrature nodes
-    'EM_nphi': 40,                               # momentum azimuth quadrature nodes
+    'EM_np': 12,                                 # transverse momentum quadrature nodes
+    'EM_nphi': 24,                               # momentum azimuth quadrature nodes
     'EM_nrapidity': 1,                           # photon momentum rapidity points
     'EM_nMInv': 11,                              # dilepton invariant mass points
-    'EM_norder': 10,                             # number of Fourier orders, including order zero
+    'EM_vnOrder': 5,                             # number of Fourier orders, including order zero (EM_nphi >= 2*EM_vnOrder - 1)
+    'EMRate_alphaS': 0.2,                        # strong coupling alpha_s for the QGP photon and dilepton rates
+    'EM_turn_on_dilepton': 1,                    # compute QGP dilepton emission
+    'EM_dilepton_rate_order': 1,                 # QGP dilepton rate: LO (0), NLO (1)
     'output_evolution_data': 0,                   # flag to output evolution history to file
     'output_movie_flag': 0,                       # flag to output evolution file for making movie
     'output_evolution_T_cut': 0.145,              # minimum temperature for outputing fluid cells [GeV]

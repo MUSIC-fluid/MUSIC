@@ -11,10 +11,10 @@ The full-evolution parameter update was tested on `EMWrapper`
 based on `69c0806`. The latest dependency update was tested on `gpu`
 based on `a54da29`. The external package and its rate tables are pinned to
 `photonEmission_hydroInterface` commit
-`9ee6fd5841d2f1e442988fe486546ab4b3f7d8ae`. The online path uses the
+`719c5329e4397d5c5b9d6551eccbb93ef00aab47`. The online path uses the
 upstream streaming API, which shares the MUSIC 3D rate integrator and
 spectrum output with the standalone executable.
-[Photon package revision](https://github.com/chunshen1987/photonEmission_hydroInterface/commit/9ee6fd5841d2f1e442988fe486546ab4b3f7d8ae)
+[Photon package revision](https://github.com/chunshen1987/photonEmission_hydroInterface/commit/719c5329e4397d5c5b9d6551eccbb93ef00aab47)
 
 MUSIC obtains T, μB, p and cₛ² from its EoS. It passes T and μB in GeV,
 e + p in GeV/fm³, and shear and bulk stresses divided by e + p. The five
@@ -110,7 +110,10 @@ SHA-256 hash. Its source, parameters and rate tables are identical to
 `git archive` of the same commit.
 
 The test compares equilibrium and total photon spectra and harmonics
-and LO and NLO dilepton spectra and harmonics. The comparison scales
+and the QGP dilepton spectra and harmonics. Since `719c532` the package
+writes only the dilepton rate selected by `dilepton_rate_order` in the
+photon parameter file (NLO by default). The test checks NLO in every case
+and LO in one extra 3D run, and checks that the other rate is not written. The comparison scales
 each output column by the maximum absolute reference value and uses
 a floor of 10⁻⁸ for near-zero harmonics. Yield columns use their own
 maxima. The tolerance of 3 × 10⁻⁵ allows for single-precision MUSIC
@@ -150,6 +153,22 @@ a relative tolerance of 3 × 10⁻⁶ for output rounding, with absolute
 tolerances of 10⁻³⁵ for near-zero yields and 2 × 10⁻¹² for near-zero
 harmonics. The dependency update brings in the upstream LO kernel and
 HDF5 buffer optimizations. [Upstream validation](https://github.com/chunshen1987/photonEmission_hydroInterface/blob/9ee6fd5841d2f1e442988fe486546ab4b3f7d8ae/docs/2026-12-04-emission-performance-review.md)
+
+The integration test passed at `719c532`, with a maximum scaled error
+of 1.52 × 10⁻⁷ against the standalone calculation (3D coarse NLO
+dileptons). The embedding patch applies unchanged. This revision adds
+`turn_on_dilepton` and `dilepton_rate_order`, uses Gauss–Legendre nodes in
+ln q and uniform azimuthal nodes, and requires `nphi ≥ 2 norder − 1`. MUSIC
+overrides `np`, `nphi` and `norder` with `EM_np`, `EM_nphi` and
+`EM_vnOrder` (formerly `EM_norder`). Their defaults now follow the
+package: 12, 24 and 5 (harmonics up to v₄), instead of 20, 40 and 10. MUSIC also passes
+`EMRate_alphaS` (default 0.2) as `alpha_s`, `EM_turn_on_dilepton`
+(default 1) as `turn_on_dilepton`, and `EM_dilepton_rate_order`
+(default 1, NLO) as `dilepton_rate_order`, overriding the photon parameter
+file, and checks `EM_nphi ≥ 2 EM_vnOrder − 1` when it reads the input. The
+integration test runs LO dileptons with α_s = 0.3 from the MUSIC input
+against the standalone reference, and a run with dileptons off whose
+photon spectra match the default run exactly.
 
 The embedding patch was also checked against the unmodified executable
 at `9ee6fd5` in HDF5 mode. The fixture had a 3 × 3 transverse grid

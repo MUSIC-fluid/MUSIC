@@ -559,8 +559,15 @@ InitData read_in_parameters(std::string input_file) {
         getParameter(input_file, "EM_nrapidity", parameter_list.EM_nrapidity);
     parameter_list.EM_nMInv =
         getParameter(input_file, "EM_nMInv", parameter_list.EM_nMInv);
-    parameter_list.EM_norder =
-        getParameter(input_file, "EM_norder", parameter_list.EM_norder);
+    parameter_list.EM_vnOrder =
+        getParameter(input_file, "EM_vnOrder", parameter_list.EM_vnOrder);
+    parameter_list.EMRate_alphaS =
+        getParameter(input_file, "EMRate_alphaS", parameter_list.EMRate_alphaS);
+    parameter_list.EM_turn_on_dilepton = getFlag(
+        input_file, "EM_turn_on_dilepton", parameter_list.EM_turn_on_dilepton);
+    parameter_list.EM_dilepton_rate_order = getParameter(
+        input_file, "EM_dilepton_rate_order",
+        parameter_list.EM_dilepton_rate_order);
     // output_evolution_data:
     // 2: output bulk information in binary format
     parameter_list.outputEvolutionData =
@@ -1177,8 +1184,25 @@ void check_parameters(InitData &parameter_list, std::string input_file) {
         }
         if (parameter_list.EM_np < 1 || parameter_list.EM_nphi < 1
             || parameter_list.EM_nrapidity < 1 || parameter_list.EM_nMInv < 1
-            || parameter_list.EM_norder < 1) {
+            || parameter_list.EM_vnOrder < 1) {
             music_message.error("EM momentum grid sizes must be positive.");
+            exit(1);
+        }
+        if (parameter_list.EM_nphi < 2 * parameter_list.EM_vnOrder - 1) {
+            music_message.error(
+                "EM_nphi must be at least 2*EM_vnOrder - 1 to resolve the "
+                "requested harmonics.");
+            exit(1);
+        }
+        if (!(parameter_list.EMRate_alphaS > 0.)
+            || !std::isfinite(parameter_list.EMRate_alphaS)) {
+            music_message.error("EMRate_alphaS must be positive.");
+            exit(1);
+        }
+        if (parameter_list.EM_dilepton_rate_order != 0
+            && parameter_list.EM_dilepton_rate_order != 1) {
+            music_message.error(
+                "EM_dilepton_rate_order must be 0 (LO) or 1 (NLO).");
             exit(1);
         }
         const auto orderedRange = [](double low, double high) {
@@ -1605,7 +1629,11 @@ void writeParameterFile(
     field("EM_nphi", std::to_string(DATA.EM_nphi));
     field("EM_nrapidity", std::to_string(DATA.EM_nrapidity));
     field("EM_nMInv", std::to_string(DATA.EM_nMInv));
-    field("EM_norder", std::to_string(DATA.EM_norder));
+    field("EM_vnOrder", std::to_string(DATA.EM_vnOrder));
+    field("EMRate_alphaS", Util::shortestDouble(DATA.EMRate_alphaS));
+    field("EM_turn_on_dilepton", std::to_string(DATA.EM_turn_on_dilepton));
+    field(
+        "EM_dilepton_rate_order", std::to_string(DATA.EM_dilepton_rate_order));
     field("output_movie_flag", std::to_string(DATA.output_movie_flag));
     field(
         "output_outofequilibriumsize",

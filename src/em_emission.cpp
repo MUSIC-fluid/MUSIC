@@ -49,7 +49,10 @@ EMEmission::EMEmission(const InitData &data) : data_(data) {
     parameters->setVal("nphi", data_.EM_nphi);
     parameters->setVal("nrapidity", data_.EM_nrapidity);
     parameters->setVal("nMInv", data_.EM_nMInv);
-    parameters->setVal("norder", data_.EM_norder);
+    parameters->setVal("norder", data_.EM_vnOrder);
+    parameters->setVal("alpha_s", data_.EMRate_alphaS);
+    parameters->setVal("turn_on_dilepton", data_.EM_turn_on_dilepton);
+    parameters->setVal("dilepton_rate_order", data_.EM_dilepton_rate_order);
 
     if (data_.boost_invariant) {
         const double count = parameters->getVal("neta");

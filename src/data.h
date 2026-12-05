@@ -316,11 +316,14 @@ typedef struct init_data {
     double EM_dilepton_y_i = 0.;
     double EM_dilepton_y_f = 1.0;
     int EM_dileptonType = 0;  // electron (0), muon (1)
-    int EM_np = 20;
-    int EM_nphi = 40;
+    int EM_np = 12;
+    int EM_nphi = 24;
     int EM_nrapidity = 1;
     int EM_nMInv = 11;
-    int EM_norder = 10;
+    int EM_vnOrder = 5;          // Fourier orders n = 0..EM_vnOrder-1
+    double EMRate_alphaS = 0.2;  // QGP photon and dilepton rates
+    bool EM_turn_on_dilepton = true;
+    int EM_dilepton_rate_order = 1;  // QGP dilepton rate: LO (0), NLO (1)
 
     //! decide whether to output files for movie
     bool output_movie_flag;

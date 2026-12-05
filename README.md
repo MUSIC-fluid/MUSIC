@@ -105,10 +105,10 @@ The result will be an executable named **`MUSIChydro`**.
 
 The optional build requires GSL, HDF5, the `patch` command, and network
 access at the first configure. CMake downloads the fixed
-`photonEmission_hydroInterface` commit `9ee6fd5` from GitHub, checks the
+`photonEmission_hydroInterface` commit `719c532` from GitHub, checks the
 archive's SHA-256 hash, and uses the package's native streaming API. The
 archive (about 18 MB) stays in the build directory for later configures.
-MUSIC links a static build of the photon library. [Pinned photon package commit](https://github.com/chunshen1987/photonEmission_hydroInterface/commit/9ee6fd5841d2f1e442988fe486546ab4b3f7d8ae)
+MUSIC links a static build of the photon library. [Pinned photon package commit](https://github.com/chunshen1987/photonEmission_hydroInterface/commit/719c5329e4397d5c5b9d6551eccbb93ef00aab47)
 
 ```bash
 cmake -S . -B build/emission -DCMAKE_BUILD_TYPE=Release -Dphoton_emission=ON
@@ -165,7 +165,9 @@ sampling.
 | `EM_photon_y_i`, `EM_photon_y_f` | Photon momentum rapidity bounds. |
 | `EM_dilepton_y_i`, `EM_dilepton_y_f` | Dilepton momentum rapidity bounds. |
 | `EM_dilepton_mass_i`, `EM_dilepton_mass_f`, `EM_dileptonType` | Dilepton invariant mass bounds in GeV and lepton species, electron (0) or muon (1). |
-| `EM_np`, `EM_nphi`, `EM_nrapidity`, `EM_nMInv`, `EM_norder` | Transverse momentum and azimuth nodes, photon rapidity and dilepton mass points, and the number of Fourier orders including zero. |
+| `EM_np`, `EM_nphi`, `EM_nrapidity`, `EM_nMInv`, `EM_vnOrder` | Transverse momentum and azimuth nodes, photon rapidity and dilepton mass points, and the number of Fourier orders including zero. `EM_nphi` must be at least 2 `EM_vnOrder` − 1. |
+| `EMRate_alphaS` | Strong coupling α_s for the QGP photon and dilepton rates. Defaults to 0.2. |
+| `EM_turn_on_dilepton`, `EM_dilepton_rate_order` | Compute QGP dilepton emission (default 1), with the LO (0) or NLO (1, default) rate. |
 
 The in-memory mode uses MUSIC's transverse flow and disables Polyakov-loop
 suppression. These choices and the MUSIC settings above take precedence over

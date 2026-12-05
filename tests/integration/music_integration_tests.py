@@ -1827,6 +1827,10 @@ def test_emission(r):
         "dilepton_mass_i": 0.5, "dilepton_mass_f": 2.,
         "dilepton_y_i": -0.35, "dilepton_y_f": 0.65, "dileptonType": 1,
     }
+    # MUSIC input names of the photon package settings above.
+    def music_name(key):
+        return "EM_vnOrder" if key == "norder" else "EM_" + key
+
     settings = dict(
         acceptance, neta=10, tau_start=0.6, tau_end=0.68, dTau=0.02,
         Xmin=-5., Ymin=-5., dx=1., dy=1., T_sw_low=0.165)
@@ -1847,8 +1851,8 @@ def test_emission(r):
             for key, value in overrides.items():
                 dst.write("{} = {}\n".format(key, value))
 
-    def run_reference(directory, evolution):
-        setup(directory, "parameters.dat", settings)
+    def run_reference(directory, evolution, extra=None):
+        setup(directory, "parameters.dat", dict(settings, **(extra or {})))
         results = os.path.join(directory, "results")
         os.mkdir(results)
         evolution.tofile(os.path.join(results, "evolution_all_xyeta.dat"))
@@ -1859,11 +1863,21 @@ def test_emission(r):
             log.write(proc.stdout)
         check(proc.returncode == 0, "standalone EM failed in " + directory)
 
-    def compare_spectra(actual, reference, label):
-        for name, yield_col in (("photon_total_Spvn.dat", 1),
-                                ("photon_total_eq_Spvn.dat", 1),
-                                ("Dilepton_QGPLO_Spvn_eq_MInvpTdiff.dat", 2),
-                                ("Dilepton_QGPNLO_Spvn_eq_MInvpTdiff.dat", 2)):
+    def compare_spectra(actual, reference, label, dilepton="QGPNLO"):
+        # The package writes only the selected QGP dilepton rate (default
+        # NLO), or none with dileptons off.
+        for absent in ("QGPLO", "QGPNLO"):
+            if absent == dilepton:
+                continue
+            check(not os.path.exists(os.path.join(
+                actual, "results",
+                "Dilepton_{}_Spvn_eq_MInvpTdiff.dat".format(absent))),
+                "unselected dilepton rate {} was written".format(absent))
+        names = [("photon_total_Spvn.dat", 1), ("photon_total_eq_Spvn.dat", 1)]
+        if dilepton:
+            names.append(
+                ("Dilepton_{}_Spvn_eq_MInvpTdiff.dat".format(dilepton), 2))
+        for name, yield_col in names:
             a = read_table(os.path.join(actual, "results"), name)
             b = read_table(os.path.join(reference, "results"), name)
             check(a.shape == b.shape and np.all(np.isfinite(a)),
@@ -1876,18 +1890,20 @@ def test_emission(r):
             report("{} {} max scaled error".format(label, name),
                    np.max(abs(a - b) / scale), 3e-5)
 
-    def run_hydro(name, boost_invariant, **overrides):
+    def run_hydro(name, boost_invariant, em_settings=None, **overrides):
         directory = r.workdir("emission_" + name)
         os.symlink(os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 "..", "..", "EOS"),
                    os.path.join(directory, "EOS"))
         # These standalone settings must not restrict or change MUSIC emission.
         # Also exercise construction when the photon file omits time bounds.
-        setup(directory, "em_parameters.dat", dict(
+        em = dict(
             HydroinfoVisflag=0, turn_on_muB=0, turn_off_transverse_flow=1,
             enable_polyakov_suppression=1, T_sw_low=0.180, T_sw_high=0.180,
             tau_start=10. if name == "fine" else None,
-            tau_end=11. if name == "fine" else None))
+            tau_end=11. if name == "fine" else None)
+        em.update(em_settings or {})
+        setup(directory, "em_parameters.dat", em)
         x = np.arange(-5., 6.)
         e, ux = gaussian_fireball(x, x, None, e0=11., R=0.95, ux0=0.12)
         zero = np.zeros_like(e)
@@ -1906,7 +1922,7 @@ def test_emission(r):
             turn_on_EM_emission=1, emission_parameter_file="em_parameters.dat",
             EM_Rate_T_sw=settings["T_sw_low"],
             output_evolution_e_cut=0.02)
-        params.update({"EM_" + k: v for k, v in acceptance.items()})
+        params.update({music_name(k): v for k, v in acceptance.items()})
         params.update(overrides)
         log, _, _ = r.run(directory, params)
         check(os.path.isfile(os.path.join(directory, "em_parameters.dat")),
@@ -1917,7 +1933,7 @@ def test_emission(r):
     replay, _, effective = _read_parameter_file(fine)
     replay = {key.lower(): value for key, value in replay}
     for key, value in acceptance.items():
-        name = "EM_" + key
+        name = music_name(key)
         check(float(replay[name.lower()]) == value
               and float(effective[name]) == value, name + " is not replayable")
     for name in ("EM_include_viscosity", "EM_turn_on_muB"):
@@ -1930,6 +1946,27 @@ def test_emission(r):
     reference = r.workdir("emission_disk_fine")
     run_reference(reference, history)
     compare_spectra(fine, reference, "3D fine")
+
+    for name, value in (("EMRate_alphaS", 0.2), ("EM_turn_on_dilepton", 1),
+                        ("EM_dilepton_rate_order", 1)):
+        check(float(effective[name]) == value, name + " default changed")
+
+    # The MUSIC inputs select the LO QGP dilepton rate and a different
+    # alpha_s, and take precedence over the photon parameter file.
+    lo, _ = run_hydro("lo", False,
+                      em_settings=dict(dilepton_rate_order=1, alpha_s=0.2),
+                      EM_dilepton_rate_order=0, EMRate_alphaS=0.3)
+    reference = r.workdir("emission_disk_lo")
+    run_reference(reference, history,
+                  dict(dilepton_rate_order=0, alpha_s=0.3))
+    compare_spectra(lo, reference, "3D LO dilepton, alpha_s 0.3",
+                    dilepton="QGPLO")
+
+    # With dileptons off the photon spectra are unchanged.
+    off, _ = run_hydro("no_dilepton", False,
+                       em_settings=dict(turn_on_dilepton=1),
+                       EM_turn_on_dilepton=0)
+    compare_spectra(off, fine, "3D without dileptons", dilepton=None)
 
     # Repeat each representative cell over the fine bins it stands for.
     # The standalone integrator then supplies the exact fine-bin tau weights,
