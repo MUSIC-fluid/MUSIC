@@ -11,10 +11,10 @@ The full-evolution parameter update was tested on `EMWrapper`
 based on `69c0806`. The latest dependency update was tested on `gpu`
 based on `a54da29`. The external package and its rate tables are pinned to
 `photonEmission_hydroInterface` commit
-`2dad007e4093d3170e5135ceef90f0c85abd9524`. The online path uses the
+`d5800d55515d11ce21bdf74aded9a17885d36ba8`. The online path uses the
 upstream streaming API, which shares the MUSIC 3D rate integrator and
 spectrum output with the standalone executable.
-[Photon package revision](https://github.com/chunshen1987/photonEmission_hydroInterface/commit/2dad007e4093d3170e5135ceef90f0c85abd9524)
+[Photon package revision](https://github.com/chunshen1987/photonEmission_hydroInterface/commit/d5800d55515d11ce21bdf74aded9a17885d36ba8)
 
 MUSIC obtains T, μB, p and cₛ² from its EoS. It passes T and μB in GeV,
 e + p in GeV/fm³, and shear and bulk stresses divided by e + p. The shear
@@ -195,6 +195,14 @@ otherwise the downloaded copy in the build directory
 with the same maximum scaled error, 1.52 × 10⁻⁷, and the embedding patch
 no longer changes the rate path. Each flushed frame reports how many
 sampled cells it sends to the package.
+
+## Photon package `d5800d5`: conformal cells without a bulk correction
+
+The QGP bulk input is Π/(e + P) divided by 15(1/3 − cₛ²), which is
+singular for a conformal cell. The package used to stop the run when a
+cell with nonzero Π had |1/3 − cₛ²| at or below the float epsilon. Since
+`d5800d5` such a cell gets no QGP bulk viscous correction. The embedding
+patch applies unchanged.
 
 ## Photon package `2dad007`: OpenMP, rapidity cut, renamed parameter file
 

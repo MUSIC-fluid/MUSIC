@@ -1,9 +1,9 @@
 function(add_photon_emission)
-    set(photon_revision 2dad007e4093d3170e5135ceef90f0c85abd9524)
+    set(photon_revision d5800d55515d11ce21bdf74aded9a17885d36ba8)
     set(photon_url
         "https://github.com/chunshen1987/photonEmission_hydroInterface/archive/${photon_revision}.tar.gz")
     set(photon_sha256
-        ce04fabb3566b3a6b97fff875a3ad9ac86a79a0c95bf5bf8de544fbe1bdf90cd)
+        1fc157908cabf4ab12834774a29e032585f1aa33750dc0d294d15121f551a2ed)
     if (NOT GSL_FOUND)
         message(FATAL_ERROR "photon_emission=ON requires GSL")
     endif ()
