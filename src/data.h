@@ -104,6 +104,10 @@ typedef struct init_data {
     //! on its string and takes this rest mass (times cosh y_B) from its
     //! string's energy (0: off)
     double stringBaryonRestMass;
+    //! rest mass (GeV) per unit electric charge of a string: the charge is
+    //! put on its string and takes this rest mass (times cosh y_Q) from
+    //! what its baryons leave of its string's energy (0: off)
+    double stringChargeRestMass;
     double stringTransverseShiftFrac;
     double preEqFlowFactor;
 

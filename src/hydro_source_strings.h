@@ -22,6 +22,9 @@ struct QCD_string {
     double E_baryon_norm_L = 0., E_baryon_norm_R = 0.;
     double baryon_shift_L = 0., baryon_shift_R = 0.;
     double Q_norm_L = 0., Q_norm_R = 0.;
+    // the rest mass of the electric charges (string_charge_rest_mass)
+    double E_charge_norm_L = 0., E_charge_norm_R = 0.;
+    double charge_shift_L = 0., charge_shift_R = 0.;
     double m_over_sigma;  // m/sigma [fm] sigma is the string tension
 
     double mass;
@@ -46,6 +49,13 @@ struct QCD_string {
     double tau_Qe_left, tau_Qe_right;
     double Qe_left, Qe_right;
     double eta_s_Qe_left, eta_s_Qe_right;
+    // momentum rapidities of the electric charges: the string files give
+    // only eta_s_Qe, which 3dMCGlauber maps from y linearly between the
+    // string ends; this is the inverse of that map
+    double y_l_Qe, y_r_Qe;
+    // transverse positions of the electric charges: the ends (x_pl, ...),
+    // or with string_charge_rest_mass > 0 the string at their eta_s
+    double x_ql, y_ql, x_qr, y_qr;
 };
 
 class HydroSourceStrings : public HydroSourceBase {

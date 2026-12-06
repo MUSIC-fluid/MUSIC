@@ -123,6 +123,13 @@ InitData read_in_parameters(std::string input_file) {
     parameter_list.stringBaryonRestMass =
         (getParameter(input_file, "string_baryon_rest_mass", 0.0));
 
+    // rest mass (GeV) per unit electric charge of a string (0: off). As for
+    // the baryons, after them: a charge is put on its string at its eta_s
+    // and takes up to |Q| m cosh(y_Q) of what is left of its string's
+    // energy. m_pi = 0.1396 is the physical minimum
+    parameter_list.stringChargeRestMass =
+        (getParameter(input_file, "string_charge_rest_mass", 0.0));
+
     parameter_list.stringTransverseShiftFrac =
         (getParameter(input_file, "stringTransverseShiftFrac", 0.0));
 
@@ -935,6 +942,10 @@ void check_parameter_denominators(const InitData &p) {
         require(
             p.stringBaryonRestMass >= 0.,
             "string_baryon_rest_mass must be >= 0");
+    if (prof == 13 || prof == 131)
+        require(
+            p.stringChargeRestMass >= 0.,
+            "string_charge_rest_mass must be >= 0");
 }
 
 void check_parameters(InitData &parameter_list, std::string input_file) {
@@ -1487,6 +1498,9 @@ void writeParameterFile(
     field(
         "stringBaryonRestMass",
         Util::shortestDouble(DATA.stringBaryonRestMass));
+    field(
+        "stringChargeRestMass",
+        Util::shortestDouble(DATA.stringChargeRestMass));
     field(
         "stringTransverseShiftFrac",
         Util::shortestDouble(DATA.stringTransverseShiftFrac));

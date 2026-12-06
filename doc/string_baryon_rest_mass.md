@@ -199,7 +199,8 @@ deficit is 0.
 - Baryons on remnant rows (`x_l = x_r`) keep their positions. Their rest
   energy comes only from their own row. A row with too little energy gives
   only what it has, so a baryon can still carry less than m cosh(y_B).
-- Electric charges stay at the string ends.
+- Electric charges stay at the string ends unless `string_charge_rest_mass`
+  is on (see [string_charge_rest_mass.md](string_charge_rest_mass.md)).
 - The rest energy is deposited at the baryon's own time `tau_baryon_*`, which
   can differ from when the string or remnant it came from deposits its energy.
   Energy is conserved, but locally it is moved in time.
