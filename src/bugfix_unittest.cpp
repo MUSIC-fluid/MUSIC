@@ -757,6 +757,38 @@ TEST_CASE(
                     }
                 }
         CHECK(fusedMismatches == 0);
+        // slabs of eta planes (Advance::AdvanceIt) give the same values
+        for (int planes = 1; planes <= 2; planes++) {
+            int slabMismatches = 0;
+            std::vector<double> slabFlux, slabSource;
+            for (int eta0 = 0; eta0 < neta; eta0 += planes) {
+                const int eta1 = std::min(neta, eta0 + planes);
+                diss.computeWDivergences(
+                    tau, curr, prev, true, slabFlux, slabSource, eta0, eta1);
+                int lo = 0, size = 0;
+                curr.slabRange(eta0, eta1, lo, size);
+                const size_t n = curr.nStorage();
+                for (int ieta = eta0; ieta < eta1; ieta++)
+                    for (int iy = 0; iy < ny; iy++)
+                        for (int ix = 0; ix < nx; ix++) {
+                            const size_t I = curr.getFieldIdx(ix, iy, ieta);
+                            const size_t J = I - lo;
+                            for (int k = 0; k < Diss::kWSourceComponents; k++) {
+                                if (fusedSource[k * n + I]
+                                    != slabSource[k * size + J]) {
+                                    slabMismatches++;
+                                }
+                            }
+                            for (int k = 0; k < nComp; k++) {
+                                if (fusedFlux[k * n + I]
+                                    != slabFlux[k * size + J]) {
+                                    slabMismatches++;
+                                }
+                            }
+                        }
+            }
+            CHECK(slabMismatches == 0);
+        }
         int mismatches = 0;
         for (int ieta = 0; ieta < neta; ieta++)
             for (int iy = 0; iy < ny; iy++)
@@ -777,6 +809,68 @@ TEST_CASE(
 // ---------------------------------------------------------------------------
 // item 13: bulk source at T = 0
 // ---------------------------------------------------------------------------
+
+TEST_CASE(
+    "Advance::computeFaceFluxes over slabs of eta planes matches the whole "
+    "grid bit for bit") {
+    InitData DATA = defaultParameters();
+    DATA.boost_invariant = false;
+    DATA.nx = 5;
+    DATA.ny = 4;
+    DATA.neta = 5;
+    DATA.delta_x = 0.3;
+    DATA.delta_y = 0.25;
+    DATA.delta_eta = 0.2;
+    DATA.delta_tau = 0.02;
+    EOS eos(0);
+    Advance advance(eos, DATA, nullptr);
+    Fields arena(DATA.nx, DATA.ny, DATA.neta);
+    unsigned int seed = 777u;
+    auto rnd = [&seed]() {
+        seed = seed * 1103515245u + 12345u;
+        return ((seed >> 8) & 0xffff) / 65536.0 - 0.5;
+    };
+    for (int ieta = 0; ieta < DATA.neta; ieta++)
+        for (int iy = 0; iy < DATA.ny; iy++)
+            for (int ix = 0; ix < DATA.nx; ix++) {
+                const int I = arena.getFieldIdx(ix, iy, ieta);
+                arena.e_[I] = 1. + rnd();
+                const double ux = rnd(), uy = rnd(), ue = rnd();
+                arena.u_[1][I] = ux;
+                arena.u_[2][I] = uy;
+                arena.u_[3][I] = ue;
+                arena.u_[0][I] = sqrt(1. + ux * ux + uy * uy + ue * ue);
+            }
+    arena.updateGhosts();
+    const double tau = 1.1;
+    std::vector<double> pressure;
+    advance.computePressure(arena, pressure);
+    FaceFluxes whole;
+    advance.computeFaceFluxes(tau, arena, pressure, whole);
+    for (int planes = 1; planes <= 3; planes++) {
+        FaceFluxes slab;
+        int mismatches = 0;
+        for (int eta0 = 0; eta0 < DATA.neta; eta0 += planes) {
+            const int eta1 = std::min(DATA.neta, eta0 + planes);
+            advance.computeFaceFluxes(
+                tau, arena, pressure, slab, nullptr, eta0, eta1);
+            for (int dir = 1; dir <= 3; dir++)
+                for (int feta = eta0; feta < eta1 + (dir == 3); feta++)
+                    for (int fy = 0; fy < DATA.ny + (dir == 2); fy++)
+                        for (int fx = 0; fx < DATA.nx + (dir == 1); fx++)
+                            for (int alpha = 0; alpha < 7; alpha++) {
+                                const double ref = whole.flux(
+                                    dir, alpha,
+                                    whole.getFaceIdx(dir, fx, fy, feta));
+                                const double got = slab.flux(
+                                    dir, alpha,
+                                    slab.getFaceIdx(dir, fx, fy, feta - eta0));
+                                if (ref != got) mismatches++;
+                            }
+        }
+        CHECK(mismatches == 0);
+    }
+}
 
 TEST_CASE("Diss::Make_uPiSource is finite at T = 0") {
     InitData DATA = defaultParameters();

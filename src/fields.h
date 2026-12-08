@@ -117,6 +117,20 @@ class Fields {
     //! cells were changed and before a stencil reads past the grid edge
     void updateGhosts();
 
+    //! the storage range of the cells of the eta planes [eta0, eta1), for
+    //! buffers with one value per cell of a slab of planes: the indices of
+    //! its cells minus lo lie in [0, size). The whole grid gives lo = 0 and
+    //! size = nStorage(), so such a buffer is indexed like the components
+    void slabRange(int eta0, int eta1, int& lo, int& size) const {
+        if (eta0 == 0 && eta1 == Neta_) {
+            lo = 0;
+            size = nStorage_;
+            return;
+        }
+        lo = getFieldIdx(0, 0, eta0);
+        size = getFieldIdx(Nx_ - 1, Ny_ - 1, eta1 - 1) + 1 - lo;
+    }
+
     int getFieldIdx(int ix, int iy, int ieta) const {
         return (offset0_ + strideX_ * ix + strideY_ * iy + strideEta_ * ieta);
     }
@@ -147,7 +161,9 @@ class Fields {
 //! the KT fluxes of the 7 conserved currents through the cell faces normal
 //! to x (direction 1), y (2) and eta (3). Face f along a direction lies
 //! between the cells f - 1 and f, so there are n + 1 faces along it.
-//! Stored per direction and component, faces contiguous.
+//! Stored per direction and component, faces contiguous. It may hold a
+//! slab of Neta eta planes of a larger grid: feta then counts from the
+//! slab's first plane
 class FaceFluxes {
   private:
     static constexpr int Ncomp_ = 7;
@@ -156,8 +172,29 @@ class FaceFluxes {
     int Neta_ = 0;
     std::array<int, 4> nFaces_ = {0, 0, 0, 0};
     std::array<std::vector<double>, 4> flux_;  // flux_[0] unused
+    std::vector<double> etaCarry_;             // scratch of shiftEtaFaces
 
   public:
+    //! resizes for the next slab of Neta planes, which starts where this
+    //! one ends: its eta faces at feta = 0 are this slab's at feta = Neta_
+    void shiftEtaFaces(int Neta) {
+        const size_t nPlane = static_cast<size_t>(Nx_) * Ny_;
+        etaCarry_.resize(Ncomp_ * nPlane);
+        for (int alpha = 0; alpha < Ncomp_; alpha++) {
+            const double* last = flux_[3].data()
+                                 + static_cast<size_t>(alpha) * nFaces_[3]
+                                 + Neta_ * nPlane;
+            std::copy(last, last + nPlane, etaCarry_.data() + alpha * nPlane);
+        }
+        resize(Nx_, Ny_, Neta);
+        for (int alpha = 0; alpha < Ncomp_; alpha++) {
+            const double* carry = etaCarry_.data() + alpha * nPlane;
+            std::copy(
+                carry, carry + nPlane,
+                flux_[3].data() + static_cast<size_t>(alpha) * nFaces_[3]);
+        }
+    }
+
     void resize(int Nx, int Ny, int Neta) {
         Nx_ = Nx;
         Ny_ = Ny;

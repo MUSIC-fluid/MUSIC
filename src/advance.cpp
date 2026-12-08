@@ -236,116 +236,130 @@ void Advance::AdvanceIt(
         muBOverTCurrOwner_ =
             (rk_flag == 0 && !skipVacuum ? &arenaFieldsCurr : nullptr);
     }
-    computeFaceFluxes(
-        tau + rk_flag * DATA.delta_tau, arenaFieldsCurr, pressureCurr_,
-        faceFluxes_, skipVacuum ? &vacuum_ : nullptr);
-    // the W flux divergence (viscous runs) and d_m (tau W^{m alpha}), in
-    // one pass over the faces
-    diss_helper.computeWDivergences(
-        tau + rk_flag * DATA.delta_tau, arenaFieldsCurr, arenaFieldsPrev,
-        DATA.viscosity_flag, wFluxDiv_, wSource_);
+    // the cells are updated in slabs of eta planes: the face fluxes and
+    // the W divergences of a slab are computed just before its cells, so
+    // their buffers hold one slab instead of the grid. Each face is still
+    // computed once (the eta faces between two slabs are carried over),
+    // so the results do not depend on the slab size
+    const int slabPlanes = std::max(
+        1, std::min(grid_neta, kSlabCells / std::max(1, grid_nx * grid_ny)));
+    for (int eta0 = 0; eta0 < grid_neta; eta0 += slabPlanes) {
+        const int eta1 = std::min(grid_neta, eta0 + slabPlanes);
+        computeFaceFluxes(
+            tau + rk_flag * DATA.delta_tau, arenaFieldsCurr, pressureCurr_,
+            faceFluxes_, skipVacuum ? &vacuum_ : nullptr, eta0, eta1);
+        // the W flux divergence (viscous runs) and d_m (tau W^{m alpha}), in
+        // one pass over the faces
+        diss_helper.computeWDivergences(
+            tau + rk_flag * DATA.delta_tau, arenaFieldsCurr, arenaFieldsPrev,
+            DATA.viscosity_flag, wFluxDiv_, wSource_, eta0, eta1);
+        slabEta0_ = eta0;
+        arenaFieldsCurr.slabRange(eta0, eta1, slabLo_, slabSize_);
 
 #pragma omp parallel for collapse(3) schedule(dynamic, 64)
-    for (int ieta = 0; ieta < grid_neta; ieta++)
-        for (int iy = 0; iy < grid_ny; iy++)
-            for (int ix = 0; ix < grid_nx; ix++) {
-                int fieldIdx = arenaFieldsCurr.getFieldIdx(ix, iy, ieta);
-                // the cell and its stencil are vacuum: its six faces have
-                // zero flux, so FirstRKStepT keeps tau T^{tau mu} (one
-                // reconstruction), and the viscous update is replaced by
-                // the one that keeps tau W and tau Pi
-                const bool frozenCell = (skipVacuum && frozen_[fieldIdx]);
+        for (int ieta = eta0; ieta < eta1; ieta++)
+            for (int iy = 0; iy < grid_ny; iy++)
+                for (int ix = 0; ix < grid_nx; ix++) {
+                    int fieldIdx = arenaFieldsCurr.getFieldIdx(ix, iy, ieta);
+                    // the cell and its stencil are vacuum: its six faces have
+                    // zero flux, so FirstRKStepT keeps tau T^{tau mu} (one
+                    // reconstruction), and the viscous update is replaced by
+                    // the one that keeps tau W and tau Pi
+                    const bool frozenCell = (skipVacuum && frozen_[fieldIdx]);
 
-                double eta_s_local = DATA.etaAt(ieta);
-                double x_local = DATA.xAt(ix);
-                double y_local = DATA.yAt(iy);
+                    double eta_s_local = DATA.etaAt(ieta);
+                    double x_local = DATA.xAt(ix);
+                    double y_local = DATA.yAt(iy);
 
-                TJbVec qiFinal = {0.};
-                FirstRKStepT(
-                    tau, x_local, y_local, eta_s_local, ix, iy, ieta, rk_flag,
-                    fieldIdx, arenaFieldsCurr, arenaFieldsNext, arenaFieldsPrev,
-                    pressureCurr_, qiFinal, pressurePrev);
+                    TJbVec qiFinal = {0.};
+                    FirstRKStepT(
+                        tau, x_local, y_local, eta_s_local, ix, iy, ieta,
+                        rk_flag, fieldIdx, arenaFieldsCurr, arenaFieldsNext,
+                        arenaFieldsPrev, pressureCurr_, qiFinal, pressurePrev);
 
-                if (frozenCell) {
-                    if (DATA.viscosity_flag)
-                        frozenViscousUpdate(
-                            tau, rk_flag, arenaFieldsPrev, arenaFieldsCurr,
-                            arenaFieldsNext, fieldIdx);
-                    continue;
-                }
+                    if (frozenCell) {
+                        if (DATA.viscosity_flag)
+                            frozenViscousUpdate(
+                                tau, rk_flag, arenaFieldsPrev, arenaFieldsCurr,
+                                arenaFieldsNext, fieldIdx);
+                        continue;
+                    }
 
-                if (DATA.viscosity_flag) {
-                    // arenaFieldsCurr is at tau_rk: tau_n in the first RK
-                    // stage, tau_{n+1} (the predictor) in the second. The
-                    // derivatives need its tau (u^tau / tau in theta, the
-                    // Christoffel terms, tau delta_eta)
-                    const double tau_rk = tau + rk_flag * DATA.delta_tau;
-                    U_derivative u_derivative_helper(DATA, eos);
-                    // the pressure of arenaFieldsCurr is in pressureCurr_;
-                    // D^tau(mu_B/T) only enters the baryon diffusion
-                    u_derivative_helper.MakedU(
-                        tau_rk, arenaFieldsPrev, arenaFieldsCurr, fieldIdx, ix,
-                        iy, ieta, &pressureCurr_, DATA.turn_on_diff,
-                        withMuBOverT ? &muBOverTCurr_ : nullptr,
-                        withMuBOverT ? &muBOverTPrev_ : nullptr);
-                    double theta_local =
-                        u_derivative_helper.calculate_expansion_rate(
-                            tau_rk, arenaFieldsCurr, fieldIdx);
-                    DumuVec a_local;
-                    u_derivative_helper.calculate_Du_supmu(
-                        tau_rk, arenaFieldsCurr, fieldIdx, a_local);
+                    if (DATA.viscosity_flag) {
+                        // arenaFieldsCurr is at tau_rk: tau_n in the first RK
+                        // stage, tau_{n+1} (the predictor) in the second. The
+                        // derivatives need its tau (u^tau / tau in theta, the
+                        // Christoffel terms, tau delta_eta)
+                        const double tau_rk = tau + rk_flag * DATA.delta_tau;
+                        U_derivative u_derivative_helper(DATA, eos);
+                        // the pressure of arenaFieldsCurr is in pressureCurr_;
+                        // D^tau(mu_B/T) only enters the baryon diffusion
+                        u_derivative_helper.MakedU(
+                            tau_rk, arenaFieldsPrev, arenaFieldsCurr, fieldIdx,
+                            ix, iy, ieta, &pressureCurr_, DATA.turn_on_diff,
+                            withMuBOverT ? &muBOverTCurr_ : nullptr,
+                            withMuBOverT ? &muBOverTPrev_ : nullptr);
+                        double theta_local =
+                            u_derivative_helper.calculate_expansion_rate(
+                                tau_rk, arenaFieldsCurr, fieldIdx);
+                        DumuVec a_local;
+                        u_derivative_helper.calculate_Du_supmu(
+                            tau_rk, arenaFieldsCurr, fieldIdx, a_local);
 
-                    VelocityShearVec sigma_local;
-                    u_derivative_helper.calculate_velocity_shear_tensor(
-                        tau_rk, arenaFieldsCurr, fieldIdx, theta_local, a_local,
-                        sigma_local);
+                        VelocityShearVec sigma_local;
+                        u_derivative_helper.calculate_velocity_shear_tensor(
+                            tau_rk, arenaFieldsCurr, fieldIdx, theta_local,
+                            a_local, sigma_local);
 
-                    VorticityVec omega_local;
-                    u_derivative_helper
-                        .calculate_kinetic_vorticity_with_spatial_projector(
-                            tau_rk, arenaFieldsCurr, fieldIdx, a_local,
-                            omega_local);
+                        VorticityVec omega_local;
+                        u_derivative_helper
+                            .calculate_kinetic_vorticity_with_spatial_projector(
+                                tau_rk, arenaFieldsCurr, fieldIdx, a_local,
+                                omega_local);
 
-                    DmuMuBoverTVec baryon_diffusion_vector;
-                    u_derivative_helper.get_DmuMuBoverTVec(
-                        baryon_diffusion_vector);
+                        DmuMuBoverTVec baryon_diffusion_vector;
+                        u_derivative_helper.get_DmuMuBoverTVec(
+                            baryon_diffusion_vector);
 
-                    // the spatial part of the W update depends only on
-                    // arenaFieldsCurr, theta and Du: compute it once, also
-                    // for the iterations of the stage-2 fixed point
-                    std::array<double, 10> w_rhs = {0.};
-                    diss_helper.Make_uWRHS(
-                        tau_rk, arenaFieldsCurr, fieldIdx, wFluxDiv_, w_rhs,
-                        theta_local, a_local);
+                        // the spatial part of the W update depends only on
+                        // arenaFieldsCurr, theta and Du: compute it once, also
+                        // for the iterations of the stage-2 fixed point
+                        std::array<double, 10> w_rhs = {0.};
+                        diss_helper.Make_uWRHS(
+                            tau_rk, arenaFieldsCurr, fieldIdx, wFluxDiv_,
+                            slabSize_, fieldIdx - slabLo_, w_rhs, theta_local,
+                            a_local);
 
-                    // the W sources are evaluated at the stage's own state
-                    // (arenaFieldsCurr), which the stage-2 fixed point does
-                    // not change: look its thermal variables up once
-                    ThermalVec thermalVec;
-                    eos.getThermalVariables(
-                        arenaFieldsCurr.e_[fieldIdx],
-                        arenaFieldsCurr.rhob_[fieldIdx],
-                        arenaFieldsCurr.rhoq_[fieldIdx],
-                        arenaFieldsCurr.rhos_[fieldIdx], thermalVec);
+                        // the W sources are evaluated at the stage's own state
+                        // (arenaFieldsCurr), which the stage-2 fixed point does
+                        // not change: look its thermal variables up once
+                        ThermalVec thermalVec;
+                        eos.getThermalVariables(
+                            arenaFieldsCurr.e_[fieldIdx],
+                            arenaFieldsCurr.rhob_[fieldIdx],
+                            arenaFieldsCurr.rhoq_[fieldIdx],
+                            arenaFieldsCurr.rhos_[fieldIdx], thermalVec);
 
-                    const Cell_small cellCurr =
-                        arenaFieldsCurr.getCell(fieldIdx);
+                        const Cell_small cellCurr =
+                            arenaFieldsCurr.getCell(fieldIdx);
 
-                    FirstRKStepW(
-                        tau, arenaFieldsPrev, cellCurr, arenaFieldsNext,
-                        rk_flag, theta_local, a_local, sigma_local, omega_local,
-                        baryon_diffusion_vector, w_rhs, thermalVec, ieta, ix,
-                        iy, fieldIdx);
+                        FirstRKStepW(
+                            tau, arenaFieldsPrev, cellCurr, arenaFieldsNext,
+                            rk_flag, theta_local, a_local, sigma_local,
+                            omega_local, baryon_diffusion_vector, w_rhs,
+                            thermalVec, ieta, ix, iy, fieldIdx);
 
-                    if (rk_flag == 1) {
-                        stage2ViscousFixedPoint(
-                            tau, arenaFieldsPrev, arenaFieldsCurr, cellCurr,
-                            arenaFieldsNext, qiFinal, theta_local, a_local,
-                            sigma_local, omega_local, baryon_diffusion_vector,
-                            w_rhs, thermalVec, ieta, ix, iy, fieldIdx);
+                        if (rk_flag == 1) {
+                            stage2ViscousFixedPoint(
+                                tau, arenaFieldsPrev, arenaFieldsCurr, cellCurr,
+                                arenaFieldsNext, qiFinal, theta_local, a_local,
+                                sigma_local, omega_local,
+                                baryon_diffusion_vector, w_rhs, thermalVec,
+                                ieta, ix, iy, fieldIdx);
+                        }
                     }
                 }
-            }
+    }  // the slabs
     arenaFieldsNext.updateGhosts();
 }
 
@@ -624,7 +638,7 @@ void Advance::FirstRKStepT(
         qi[alpha] = get_TJb(cellCurr, alpha, 0, pressure) * tau_rk;
     }
 
-    MakeDeltaQI(faceFluxes_, ix, iy, ieta, qi);
+    MakeDeltaQI(faceFluxes_, ix, iy, ieta - slabEta0_, qi);
 
     TJbVec qi_source = {0.0};
 
@@ -642,7 +656,7 @@ void Advance::FirstRKStepT(
     TJbVec dwmn = {0.0};
 
     diss_helper.MakeWSourceFromDivergence(
-        wSource_, arenaFieldsCurr.nStorage(), fieldIdx, dwmn);
+        wSource_, slabSize_, fieldIdx - slabLo_, dwmn);
 
     // only the second RK stage uses the previous slice
     double pressurePrev = 0.;
@@ -1062,11 +1076,20 @@ void Advance::QuestRevert_qmu(
 //! either side and their outer neighbours (clamped at the grid edges).
 void Advance::computeFaceFluxes(
     const double tau, const Fields &arena, const std::vector<double> &pressure,
-    FaceFluxes &fluxes, const std::vector<unsigned char> *vacuum) {
+    FaceFluxes &fluxes, const std::vector<unsigned char> *vacuum, int eta0,
+    int eta1) {
     const int nx = arena.nX();
     const int ny = arena.nY();
     const int neta = arena.nEta();
-    fluxes.resize(nx, ny, neta);
+    if (eta1 < 0) eta1 = neta;
+    // a slab after the first starts with the eta faces at eta0 that the
+    // previous slab computed last
+    const bool carry = (eta0 > 0);
+    if (carry) {
+        fluxes.shiftEtaFaces(eta1 - eta0);
+    } else {
+        fluxes.resize(nx, ny, eta1 - eta0);
+    }
     long long nSkipped = 0, nAll = 0;
     for (int direction = 1; direction <= 3; direction++) {
         const int nfx = nx + (direction == 1);
@@ -1075,10 +1098,13 @@ void Advance::computeFaceFluxes(
         const int dx = (direction == 1);
         const int dy = (direction == 2);
         const int deta = (direction == 3);
-        nAll += static_cast<long long>(nfx) * nfy * nfeta;
+        // the faces of the slab along eta
+        const int fetaBegin = eta0 + (deta && carry);
+        const int fetaEnd = eta1 + deta;
+        nAll += static_cast<long long>(nfx) * nfy * (fetaEnd - fetaBegin);
 #pragma omp parallel for collapse(3) schedule(dynamic, 64) \
     reduction(+ : nSkipped)
-        for (int feta = 0; feta < nfeta; feta++)
+        for (int feta = fetaBegin; feta < fetaEnd; feta++)
             for (int fy = 0; fy < nfy; fy++)
                 for (int fx = 0; fx < nfx; fx++) {
                     TJbVec flux;
@@ -1104,7 +1130,7 @@ void Advance::computeFaceFluxes(
                             flux);
                     }
                     const int faceIdx =
-                        fluxes.getFaceIdx(direction, fx, fy, feta);
+                        fluxes.getFaceIdx(direction, fx, fy, feta - eta0);
                     for (int alpha = 0; alpha < 7; alpha++) {
                         fluxes.flux(direction, alpha, faceIdx) = flux[alpha];
                     }

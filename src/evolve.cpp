@@ -124,10 +124,34 @@ int Evolve::EvolveIt(
     Fields *fpCurr = &arenaFieldsCurr;
     Fields *fpNext = &arenaFieldsNext;
 
+    // the device keeps the state between the steps; the host Fields are
+    // filled only where they are read (DeviceHydro::syncHost, ...)
+    const bool onDevice =
+        (deviceHydro_ && deviceHydro_->active() && rk_order == 2);
+    // the Cornelius finder reads the stored previous slice only for the
+    // vorticity: otherwise it is not stored (on the device path fpPrev is
+    // not even synced on the freeze-out steps)
+    const bool storeFreezeoutPrev =
+        (DATA.output_vorticity && !DATA.boost_invariant);
+    // facTau = 1 with a fixed delta_tau (beastMode < 2) on the host: every
+    // step after the start is a freeze-out check, so the slice of the last
+    // check is fpPrev, which nothing changes after it was fpCurr. The checks
+    // read it there instead of a copy, which saves one Fields of memory
+    const bool freezeoutSliceIsPrev =
+        (!onDevice && DATA.facTau == 1 && DATA.beastMode < 2
+         && !storeFreezeoutPrev);
+    // the slices that are not stored stay at one cell (never read)
+    const auto storedSize = [&](bool stored, int n) {
+        return (stored ? n : 1);
+    };
     Fields freezeoutFieldPrev(
-        arenaFieldsCurr.nX(), arenaFieldsCurr.nY(), arenaFieldsCurr.nEta());
+        storedSize(storeFreezeoutPrev, arenaFieldsCurr.nX()),
+        storedSize(storeFreezeoutPrev, arenaFieldsCurr.nY()),
+        storedSize(storeFreezeoutPrev, arenaFieldsCurr.nEta()));
     Fields freezeoutFieldCurr(
-        arenaFieldsCurr.nX(), arenaFieldsCurr.nY(), arenaFieldsCurr.nEta());
+        storedSize(!freezeoutSliceIsPrev, arenaFieldsCurr.nX()),
+        storedSize(!freezeoutSliceIsPrev, arenaFieldsCurr.nY()),
+        storedSize(!freezeoutSliceIsPrev, arenaFieldsCurr.nEta()));
 
     int it = 0;
     double eps_max_cur = -1.;
@@ -145,10 +169,6 @@ int Evolve::EvolveIt(
     // or older slices, so they only need an update after the initial state
     // and after the fields are remapped (beastMode)
     bool ghostsStale = true;
-    // the device keeps the state between the steps; the host Fields are
-    // filled only where they are read (DeviceHydro::syncHost, ...)
-    const bool onDevice =
-        (deviceHydro_ && deviceHydro_->active() && rk_order == 2);
     // beastMode 0 reads the conservation rows every step: each step
     // computes those of its new slice on the device right after it
     if (onDevice) deviceHydro_->conservationAhead(DATA.beastMode == 0);
@@ -159,11 +179,6 @@ int Evolve::EvolveIt(
             deviceHydro_->syncHost(*fpCurr, *fpPrev);
     };
     std::vector<double> deviceRows;
-    // the Cornelius finder reads the stored previous slice only for the
-    // vorticity: otherwise it is not stored (on the device path fpPrev is
-    // not even synced on the freeze-out steps)
-    const bool storeFreezeoutPrev =
-        (DATA.output_vorticity && !DATA.boost_invariant);
     // the freeze-out checks of a device run (3+1D, without the vorticity,
     // which reads more than the corners of the cubes): the host receives
     // e of the checked slice and every field only at the corners of the
@@ -190,12 +205,13 @@ int Evolve::EvolveIt(
         // the next step writes all of it before reading it (resizeFields
         // leaves a fluid at rest with W = Pi = 0, which the ideal update
         // keeps), and the device uploads only fpCurr and fpPrev.
-        // freezeoutFieldPrev: never read unless it is stored
-        // foNext: the next check fills what it reads
-        std::vector<Fields *> remapFields = {fpPrev, fpCurr, foCurr};
+        // freezeoutFieldPrev: never read (and kept at one cell) unless it
+        // is stored. foCurr: not used when freezeoutSliceIsPrev (no regrid
+        // then). foNext: the next check fills what it reads
+        std::vector<Fields *> remapFields = {fpPrev, fpCurr};
+        if (!freezeoutSliceIsPrev) remapFields.push_back(foCurr);
+        if (storeFreezeoutPrev) remapFields.push_back(&freezeoutFieldPrev);
         std::vector<Fields *> resizeOnly = {fpNext};
-        (storeFreezeoutPrev ? remapFields : resizeOnly)
-            .push_back(&freezeoutFieldPrev);
         if (gatherFreezeout) resizeOnly.push_back(foNext);
         const auto regrid = [&](double padding, bool coarsen,
                                 const TransverseSides &sides) {
@@ -467,7 +483,8 @@ int Evolve::EvolveIt(
             tauLastFreeze = tau;
             if (storeFreezeoutPrev)
                 store_previous_step_for_freezeout(*fpPrev, freezeoutFieldPrev);
-            store_previous_step_for_freezeout(*fpCurr, *foCurr);
+            if (!freezeoutSliceIsPrev)
+                store_previous_step_for_freezeout(*fpCurr, *foCurr);
             foCurrComplete = true;
             // the fields the device does not hold (W and Pi of an ideal
             // run) stay those of fpCurr in both checked slices
@@ -729,17 +746,22 @@ int Evolve::EvolveIt(
                     std::swap(foCurr, foNext);
                     foCurrComplete = nextComplete;
                 } else {
+                    // the slice of the last check
+                    Fields &lastChecked =
+                        (freezeoutSliceIsPrev ? *fpPrev : *foCurr);
                     if (!DATA.boost_invariant) {
                         frozen = FindFreezeOutSurface_Cornelius(
-                            tau, *fpPrev, *fpCurr, freezeoutFieldPrev, *foCurr);
+                            tau, *fpPrev, *fpCurr, freezeoutFieldPrev,
+                            lastChecked);
                     } else {
                         frozen = FindFreezeOutSurface_boostinvariant_Cornelius(
-                            tau, *fpCurr, *foCurr);
+                            tau, *fpCurr, lastChecked);
                     }
                     if (storeFreezeoutPrev)
                         store_previous_step_for_freezeout(
                             *fpPrev, freezeoutFieldPrev);
-                    store_previous_step_for_freezeout(*fpCurr, *foCurr);
+                    if (!freezeoutSliceIsPrev)
+                        store_previous_step_for_freezeout(*fpCurr, *foCurr);
                 }
             }
             if (DATA.reRunHydro) {

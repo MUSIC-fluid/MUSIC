@@ -345,7 +345,7 @@ void Diss::computeWSourceDivergence(
 void Diss::computeWDivergences(
     const double tau, const Fields &arenaCurr, const Fields &arenaPrev,
     const bool withFlux, std::vector<double> &wFluxDiv,
-    std::vector<double> &wSource) {
+    std::vector<double> &wSource, int eta0, int eta1) {
     // the operations of computeWFluxDivergence and computeWSourceDivergence,
     // in the same order for every cell
     static const int piIdxArr[kWComponents] = {4, 5,  6,  7,  8,
@@ -355,7 +355,12 @@ void Diss::computeWDivergences(
     const int nx = arena.nX();
     const int ny = arena.nY();
     const int neta = arena.nEta();
-    const size_t nStorage = arena.nStorage();
+    if (eta1 < 0) eta1 = neta;
+    // the cells of the slab [eta0, eta1): component k of the cell with
+    // storage index I is at k * nStorage + I - slabLo
+    int slabLo = 0, slabSize = 0;
+    arena.slabRange(eta0, eta1, slabLo, slabSize);
+    const size_t nStorage = slabSize;
     // the flux and the source use different eta spacings
     const double deltaFlux[4] = {
         0.0, DATA.delta_x, DATA.delta_y, DATA.delta_eta * tau};
@@ -445,7 +450,7 @@ void Diss::computeWDivergences(
 
     // the partial_tau part of the source, written before the x faces
     auto timePart = [&](const int fieldIdx) {
-        double *out = wSource.data() + fieldIdx;
+        double *out = wSource.data() + (fieldIdx - slabLo);
         for (int alpha = 0; alpha < 5; alpha++) {
             const int idx_1d_alpha0 = map_2d_idx_to_1d(alpha, 0);
             double dWdtau =
@@ -491,15 +496,15 @@ void Diss::computeWDivergences(
         if (withFlux) {
             for (int idx = 0; idx < nComp; idx++) {
                 const double HW = (vp[idx] - vm[idx]) / deltaFlux[direction];
-                double &div =
-                    wFluxDiv[static_cast<size_t>(idx) * nStorage + fieldIdx];
+                double &div = wFluxDiv
+                    [static_cast<size_t>(idx) * nStorage + (fieldIdx - slabLo)];
                 if (direction == 1) div = 0.;
                 div += (-HW) * delta_tau;
             }
         }
         const double *sm = vm + kWComponents;
         const double *sp = vp + kWComponents;
-        double *out = wSource.data() + fieldIdx;
+        double *out = wSource.data() + (fieldIdx - slabLo);
         for (int alpha = 0; alpha < 5; alpha++) {
             const double W_p = sp[alpha];
             const double W_m = sm[alpha];
@@ -522,7 +527,7 @@ void Diss::computeWDivergences(
 
     // x: each thread walks whole x lines and keeps the last face
 #pragma omp parallel for collapse(2) schedule(dynamic, 4)
-    for (int ieta = 0; ieta < neta; ieta++)
+    for (int ieta = eta0; ieta < eta1; ieta++)
         for (int iy = 0; iy < ny; iy++) {
             double faceA[nFaceVal], faceB[nFaceVal];
             double *vm = faceA;
@@ -538,17 +543,24 @@ void Diss::computeWDivergences(
         }
 
     // y and eta: a block of x cells walks along the direction and keeps the
-    // last row of faces, so the reads stay contiguous in x
+    // last row of faces, so the reads stay contiguous in x. Along eta a
+    // slab after the first starts from the faces at eta0 that the previous
+    // slab kept (wEtaCarry_), and every slab keeps its last faces there
     constexpr int xBlock = 32;
     const int nxBlocks = (nx + xBlock - 1) / xBlock;
+    const bool carry = (eta0 > 0);
+    const bool keep = (eta1 < neta);
+    if (keep) wEtaCarry_.resize(static_cast<size_t>(nx) * ny * nFaceVal);
     for (int direction = 2; direction <= 3; direction++) {
-        const int nOuter = (direction == 2 ? neta : ny);
-        const int nAlong = (direction == 2 ? ny : neta);
+        const int outerBegin = (direction == 2 ? eta0 : 0);
+        const int outerEnd = (direction == 2 ? eta1 : ny);
+        const int alongBegin = (direction == 2 ? 0 : eta0);
+        const int alongEnd = (direction == 2 ? ny : eta1);
 #pragma omp parallel
         {
             std::vector<double> rows(2 * xBlock * nFaceVal);
 #pragma omp for collapse(2) schedule(dynamic, 1)
-            for (int outer = 0; outer < nOuter; outer++)
+            for (int outer = outerBegin; outer < outerEnd; outer++)
                 for (int xb = 0; xb < nxBlocks; xb++) {
                     const int x0 = xb * xBlock;
                     const int x1 = std::min(nx, x0 + xBlock);
@@ -561,10 +573,22 @@ void Diss::computeWDivergences(
                             faceValues(3, ix, outer, f, v);
                         }
                     };
+                    // the eta faces kept for (ix, iy = outer)
+                    auto kept = [&](const int ix) {
+                        return (
+                            wEtaCarry_.data()
+                            + (static_cast<size_t>(outer) * nx + ix)
+                                  * nFaceVal);
+                    };
                     for (int ix = x0; ix < x1; ix++) {
-                        face(0, ix, rowM + (ix - x0) * nFaceVal);
+                        double *v = rowM + (ix - x0) * nFaceVal;
+                        if (direction == 3 && carry) {
+                            std::copy(kept(ix), kept(ix) + nFaceVal, v);
+                        } else {
+                            face(alongBegin, ix, v);
+                        }
                     }
-                    for (int i = 0; i < nAlong; i++) {
+                    for (int i = alongBegin; i < alongEnd; i++) {
                         for (int ix = x0; ix < x1; ix++) {
                             double *vp = rowP + (ix - x0) * nFaceVal;
                             face(i + 1, ix, vp);
@@ -577,6 +601,12 @@ void Diss::computeWDivergences(
                                 rowM + (ix - x0) * nFaceVal, vp);
                         }
                         std::swap(rowM, rowP);
+                    }
+                    if (direction == 3 && keep) {
+                        for (int ix = x0; ix < x1; ix++) {
+                            const double *v = rowM + (ix - x0) * nFaceVal;
+                            std::copy(v, v + nFaceVal, kept(ix));
+                        }
                     }
                 }
         }
@@ -991,18 +1021,18 @@ void Diss::computeWFluxDivergence(
 
 void Diss::Make_uWRHS(
     const double tau, Fields &arena, const int fieldIdx,
-    const std::vector<double> &wFluxDiv, std::array<double, 10> &w_rhs,
-    const double theta_local, const DumuVec &a_local) {
+    const std::vector<double> &wFluxDiv, const int divStride, const int divIdx,
+    std::array<double, 10> &w_rhs, const double theta_local,
+    const DumuVec &a_local) {
     auto grid_pt = arena.getCell(fieldIdx);
     auto Wmunu_local = Util::UnpackVecToMatrix(grid_pt.Wmunu);
 
     /* This is the second step in the operator splitting. it uses
        rk_flag+1 as initial condition */
     // the KT flux part, from computeWFluxDivergence
-    const int nStorage = arena.nStorage();
     const int nComp = nWComponents();
     for (int idx = 0; idx < nComp; idx++) {
-        w_rhs[idx] += wFluxDiv[static_cast<size_t>(idx) * nStorage + fieldIdx];
+        w_rhs[idx] += wFluxDiv[static_cast<size_t>(idx) * divStride + divIdx];
     }
 
     /* add a source term -u^tau Wmn/tau

@@ -38,6 +38,9 @@ class Diss {
     //! the face averages of tau W^{i alpha} and of the bulk part of one
     //! direction (computeWSourceDivergence)
     std::vector<double> wSourceFaces_;
+    //! the eta faces (flux and source values) at the end of the last slab
+    //! of computeWDivergences, per (iy, ix), for the slab that follows
+    std::vector<double> wEtaCarry_;
     //! cosh(deta/2)/deta and sinh(deta/2)/deta of MakeWSource
     double wSourceCoshDeta_ = 0.;
     double wSourceSinhDeta_ = 0.5;
@@ -72,10 +75,13 @@ class Diss {
     //! in one pass per direction that walks the grid lines: each face is
     //! computed once from one read of its cells and used at once by the two
     //! cells next to it, without face buffers. Bit for bit the same results
+    //! [eta0, eta1) (eta1 < 0: neta): only the cells of these eta planes,
+    //! stored as Fields::slabRange gives (the whole grid: as above). A slab
+    //! with eta0 > 0 must follow the slab that ended at eta0
     void computeWDivergences(
         const double tau, const Fields &arenaCurr, const Fields &arenaPrev,
         const bool withFlux, std::vector<double> &wFluxDiv,
-        std::vector<double> &wSource);
+        std::vector<double> &wSource, int eta0 = 0, int eta1 = -1);
 
     //! MakeWSource of cell fieldIdx from computeWSourceDivergence
     void MakeWSourceFromDivergence(
@@ -99,10 +105,12 @@ class Diss {
         const double tau, const Fields &arena, std::vector<double> &wFluxDiv);
 
     //! w_rhs: the spatial part of the W update; wFluxDiv from
-    //! computeWFluxDivergence on the same arena and tau
+    //! computeWFluxDivergence on the same arena and tau, component idx of
+    //! the cell at wFluxDiv[idx * divStride + divIdx]
     void Make_uWRHS(
         const double tau, Fields &arena, const int fieldIdx,
-        const std::vector<double> &wFluxDiv, std::array<double, 10> &w_rhs,
+        const std::vector<double> &wFluxDiv, const int divStride,
+        const int divIdx, std::array<double, 10> &w_rhs,
         const double theta_local, const DumuVec &a_local);
 
     double Make_uPiSource(

@@ -46,15 +46,23 @@ class Advance {
     //! the slice whose mu_B / T is in muBOverTCurr_ (nullptr: unknown)
     const Fields *muBOverTCurrOwner_ = nullptr;
     //! the KT flux part of the W update for every cell of the current
-    //! stage (Diss::computeWFluxDivergence)
+    //! slab (Diss::computeWDivergences)
     std::vector<double> wFluxDiv_;
-    //! d_m (tau W^{m alpha}) of every cell of the current stage
-    //! (Diss::computeWSourceDivergence)
+    //! d_m (tau W^{m alpha}) of every cell of the current slab
+    //! (Diss::computeWDivergences)
     std::vector<double> wSource_;
 
-    //! KT fluxes through the faces of arenaFieldsCurr, filled at the start
-    //! of each AdvanceIt (computeFaceFluxes)
+    //! KT fluxes through the faces of arenaFieldsCurr, of the slab of eta
+    //! planes being updated (computeFaceFluxes)
     FaceFluxes faceFluxes_;
+    //! AdvanceIt updates the cells in slabs of eta planes of about this
+    //! many cells: wFluxDiv_, wSource_ and faceFluxes_ hold one slab
+    static constexpr int kSlabCells = 65536;
+    //! the first eta plane of the slab, and its storage range
+    //! (Fields::slabRange) in wFluxDiv_ and wSource_
+    int slabEta0_ = 0;
+    int slabLo_ = 0;
+    int slabSize_ = 0;
 
     //! vacuumSkipEnergy: per storage index of arenaFieldsCurr, ghost cells
     //! included, 1 if e < vacuumSkipEnergy and, in a stage with sources,
@@ -196,13 +204,18 @@ class Advance {
     //! pressure: computePressure of arena
     //! vacuum (optional, vacuum_): faces whose four stencil cells are
     //! vacuum get zero flux
+    //! [eta0, eta1) (eta1 < 0: neta): only the faces of the cells of these
+    //! eta planes, with feta counted from eta0. A slab with eta0 > 0 must
+    //! follow the slab that ended at eta0, in the same fluxes
     void computeFaceFluxes(
         const double tau, const Fields &arena,
         const std::vector<double> &pressure, FaceFluxes &fluxes,
-        const std::vector<unsigned char> *vacuum = nullptr);
+        const std::vector<unsigned char> *vacuum = nullptr, int eta0 = 0,
+        int eta1 = -1);
 
     //! adds the flux divergence (and the Milne geometric terms) of the
     //! cell (ix, iy, ieta) times delta_tau to qi; fluxes: computeFaceFluxes
+    //! (ieta counted from the first plane of its slab)
     void MakeDeltaQI(
         const FaceFluxes &fluxes, const int ix, const int iy, const int ieta,
         TJbVec &qi);

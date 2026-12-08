@@ -71,6 +71,14 @@ Each step is a two-stage RK (Heun) step; each stage is `Advance::AdvanceIt` (`ad
    * `FirstRKStepW`: relaxation equations for W^{μν}, Π, diffusion q^μ (`dissipative.cpp`, `transport_coeffs.cpp`).
 5. In the second stage, `stage2ViscousFixedPoint` makes the viscous correction consistent.
 
+Steps 2–4 run per slab of η planes of about `kSlabCells` cells, so the face-flux and divergence buffers hold one slab, not the whole grid. The η faces between two slabs are carried over, so each face is still computed once and the results do not depend on the slab size (`doc/memory_single_thread.md`).
+
+### Freeze-out slices
+
+* The surface finder compares the current slice with the slice of the last check.
+* With `average_surface_over_this_many_time_steps` 1 and fixed Δτ (beastMode < 2) on the host, that slice is `fpPrev`. Otherwise Evolve keeps a copy.
+* The copy of the previous slice is stored only for the 3+1D vorticity output.
+
 ### Diagnostics and output
 
 * `Cell_info::check_conservation_law` (`grid_info.cpp`) writes `global_conservation_laws.dat`. It includes the time-integrated outflow through the boundary faces, which it evaluates itself from the edge cells. Most integration tests check this file.
