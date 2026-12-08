@@ -9,12 +9,12 @@ is sampled at lower resolution.
 
 The full-evolution parameter update was tested on `EMWrapper`
 based on `69c0806`. The latest dependency update was tested on `gpu`
-based on `a54da29`. The external package and its rate tables are pinned to
+based on `6cfa020`. The external package and its rate tables are pinned to
 `photonEmission_hydroInterface` commit
-`d5800d55515d11ce21bdf74aded9a17885d36ba8`. The online path uses the
+`3f79b2bfbb24f79924681be57515c155027bac2f`. The online path uses the
 upstream streaming API, which shares the MUSIC 3D rate integrator and
 spectrum output with the standalone executable.
-[Photon package revision](https://github.com/chunshen1987/photonEmission_hydroInterface/commit/d5800d55515d11ce21bdf74aded9a17885d36ba8)
+[Photon package revision](https://github.com/chunshen1987/photonEmission_hydroInterface/commit/3f79b2bfbb24f79924681be57515c155027bac2f)
 
 MUSIC obtains T, μB, p and cₛ² from its EoS. It passes T and μB in GeV,
 e + p in GeV/fm³, and shear and bulk stresses divided by e + p. The shear
@@ -195,6 +195,40 @@ otherwise the downloaded copy in the build directory
 with the same maximum scaled error, 1.52 × 10⁻⁷, and the embedding patch
 no longer changes the rate path. Each flushed frame reports how many
 sampled cells it sends to the package.
+
+## Photon package `3f79b2b`: faster NLO dileptons
+
+This pin brings in three upstream commits that speed up the NLO QGP
+dilepton rate. With the default grids, that rate took about 96% of the
+online emission time.
+
+* **`5740f85`, `61b5e03`.** The table searches that depend only on α_s,
+  the cell or the mass run once. Zero-weight interpolation corners are
+  skipped. The k/T search starts from the previous point's node. The
+  extrapolation branch is chosen per mass. The azimuthal accumulation
+  adds a whole bin at once. The rates and spectra are bit-identical to
+  `d5800d5`.
+* **`3f79b2b`.** The Bose factor exp(−E/T) is built as a product of a
+  (pair, mass, pT) factor and a (φ, pT) factor. This takes 816
+  exponentials per cell instead of 12,672. NLO dilepton moments change
+  by at most 9.3 × 10⁻¹⁶ of the bin yield. Photons and LO dileptons are
+  unchanged.
+
+One QGP cell with photons and NLO dileptons (T = 0.3 GeV, one thread)
+takes 125 µs instead of 618 µs. The standalone integrator on a
+boost-invariant IP-Glasma evolution file takes 19.3 s instead of 78.8 s.
+[Upstream report](https://github.com/chunshen1987/photonEmission_hydroInterface/blob/3f79b2bfbb24f79924681be57515c155027bac2f/docs/2026-12-08-nlo-dilepton-table-lookup.md)
+
+The GitHub archive has SHA-256
+`96cc3d55b6bfdf59ec16fc0ab9c403206a19f599548d4221f08838f3f36430b8`, and two
+downloads gave the same hash. The embedding patch applies unchanged. The
+five integration cases of the reproduction above passed:
+
+* `emission`, `conservation_ideal`, `bjorken_rk_order`, `parameter_file`
+  and `memory_history`;
+* the largest scaled error against the standalone reference is
+  1.8 × 10⁻⁷, for the NLO dileptons of the boost-invariant run;
+* the 1- and 4-thread runs agree to 4.6 × 10⁻¹⁸ of the maximum.
 
 ## Photon package `d5800d5`: conformal cells without a bulk correction
 
