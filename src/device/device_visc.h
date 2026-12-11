@@ -1759,6 +1759,14 @@ MD_FN void kernelCellVisc(
             next.W[k] = (P.rkFlag == 0 ? s * curr.W[k] : curr.W[k]);
         next.pi = (P.rkFlag == 0 ? s * curr.pi : curr.pi);
         next.piChem = (P.rkFlag == 0 ? s * curr.piChem : curr.piChem);
+        // Advance::regulateFrozenCell: without the regulators Pi can
+        // exceed e + P in a cell that stays frozen, and u^tau runs away
+        if (P.rkFlag == 0 && MD_RUN(P, questRevert)) {
+            const ViscSolver<Real, EosType> vs = {&P, &d, tab};
+            vs.questRevert(next);
+            if (MD_RUN(P, diff) == 1) vs.questRevertQmu(next);
+            if (MD_RUN(P, resum)) vs.questRevertResummed(next);
+        }
     } else {
         const ViscSolver<Real, EosType> vs = {&P, &d, tab};
         Gradients<Real> G;

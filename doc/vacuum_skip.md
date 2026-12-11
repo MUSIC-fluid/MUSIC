@@ -131,6 +131,29 @@ With both fixes the integration test takes **3.8 s with skipping against
 5.1 s without**. The EoS 14 full event is not affected: its table lookups
 cost the same in every cell.
 
+## Frozen cells need the W and Pi regulators (2026-12-10)
+
+A frozen cell used to keep tau W and tau Pi untouched for as long as it
+stayed frozen. A cell that is updated normally has them reduced by
+`QuestRevert` to almost nothing at these energy densities, so a frozen cell
+could carry a Pi that the rest of the code never sees: in one Pb-Pb event
+(Initial_profile 9, whose initial condition has Pi ~ 0.2 e in the dilute
+tail; dx = 0.4 fm, beastMode 2 with dtau up to 0.04 fm/c, threshold 1e-4)
+Pi / (e + P) grew past 1 in a cell frozen since the first step. The
+backward difference of tau Pi u^tau u^mu in the T^{tau mu} update is then
+unstable: u^tau oscillated and grew from 1.5 to 2e4 at e ~ 1e-8 GeV/fm^3,
+so the cell stayed "vacuum" while its T^{tau tau} reached O(1) GeV/fm^3,
+until one reconstruction turned it into matter above the freeze-out energy
+density (10,000 spurious surface cells with u^mu ~ 1e4, no message).
+Whether it surfaces is chaotic (Delta_Tau 0.004999 did, 0.005 did not).
+
+`Advance::regulateFrozenCell` (and the frozen branch of the device kernel)
+now applies `QuestRevert`, `QuestRevert_qmu` and
+`QuestRevertResummedTransCoeff` to a frozen cell after the first stage;
+the second stage still copies the predictor. The event above then gives
+the surface of the run without skipping to 7 digits, and six other Pb-Pb
+events change by less than 0.03 % in v3 at no cost in time.
+
 ## Defaults
 
 When `vacuumSkipEnergy` is not in the input file (or is negative), the

@@ -85,6 +85,28 @@ void Advance::frozenViscousUpdate(
         arenaFieldsNext.piBulkChem_);
 }
 
+//! the regulators of FirstRKStepW for a frozen cell, after the first stage
+//! (the second keeps the predictor). Without them a cell that stays frozen
+//! keeps tau W and tau Pi while its e drops. Once Pi exceeds e + P, the
+//! backward difference of tau Pi u^tau u^mu in the T^{tau mu} update is
+//! unstable: u^tau grows without bound at e far below the threshold, and
+//! the cell turns into hot matter when it is reconstructed with a large
+//! T^{tau tau}. A cell that is updated normally has W and Pi reduced to
+//! almost nothing at these e, so a frozen cell gets the same
+void Advance::regulateFrozenCell(
+    Fields &arenaFieldsNext, const int fieldIdx, const int ieta, const int ix,
+    const int iy) {
+    if (DATA.Initial_profile == 0 || DATA.Initial_profile == 1) return;
+    Cell_small cell = arenaFieldsNext.getCell(fieldIdx);
+    QuestRevert(cell, ieta, ix, iy);
+    if (DATA.turn_on_diff) QuestRevert_qmu(cell, ieta, ix, iy);
+    if (DATA.FlagResumTransportCoeff) QuestRevertResummedTransCoeff(cell);
+    for (int k = 0; k < 14; k++)
+        arenaFieldsNext.Wmunu_[k][fieldIdx] = cell.Wmunu[k];
+    arenaFieldsNext.piBulk_[fieldIdx] = cell.pi_b;
+    arenaFieldsNext.piBulkChem_[fieldIdx] = cell.pi_b_chem;
+}
+
 long long Advance::markVacuum(const Fields &arena, const double tau_rk) {
     const int ncells = arena.nStorage();
     const int nx = arena.nX();
@@ -278,10 +300,14 @@ void Advance::AdvanceIt(
                         arenaFieldsPrev, pressureCurr_, qiFinal, pressurePrev);
 
                     if (frozenCell) {
-                        if (DATA.viscosity_flag)
+                        if (DATA.viscosity_flag) {
                             frozenViscousUpdate(
                                 tau, rk_flag, arenaFieldsPrev, arenaFieldsCurr,
                                 arenaFieldsNext, fieldIdx);
+                            if (rk_flag == 0)
+                                regulateFrozenCell(
+                                    arenaFieldsNext, fieldIdx, ieta, ix, iy);
+                        }
                         continue;
                     }
 

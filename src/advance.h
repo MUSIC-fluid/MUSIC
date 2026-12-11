@@ -194,6 +194,9 @@ class Advance {
         const std::array<double, 10> &w_rhs, const ThermalVec &thermalVec,
         const int ieta, const int ix, const int iy, const int fieldIdx);
 
+    void regulateFrozenCell(
+        Fields &arenaFieldsNext, const int fieldIdx, const int ieta,
+        const int ix, const int iy);
     void QuestRevertResummedTransCoeff(Cell_small &grid_pt);
     void QuestRevert(
         Cell_small &grid_pt, const int ieta, const int ix, const int iy);
