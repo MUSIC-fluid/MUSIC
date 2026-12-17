@@ -68,8 +68,12 @@ void TransportCoeffs::read_in_shear_from_file() {
     shearArr_.resize(100);
 
     for (int i = 0; i < 100; i++) {
-        shearFile.read((char *)&TArr_[i], sizeof(float));
-        shearFile.read((char *)&shearArr_[i], sizeof(float));
+        // the file holds float pairs; the arrays are double
+        float T_in = 0.f, value_in = 0.f;
+        shearFile.read((char *)&T_in, sizeof(float));
+        shearFile.read((char *)&value_in, sizeof(float));
+        TArr_[i] = T_in;
+        shearArr_[i] = value_in;
     }
 
     shearFile.close();
@@ -88,8 +92,12 @@ void TransportCoeffs::read_in_bulk_from_file() {
     bulkArr_.resize(100);
 
     for (int i = 0; i < 100; i++) {
-        bulkFile.read((char *)&TArr_[i], sizeof(float));
-        bulkFile.read((char *)&bulkArr_[i], sizeof(float));
+        // the file holds float pairs; the arrays are double
+        float T_in = 0.f, value_in = 0.f;
+        bulkFile.read((char *)&T_in, sizeof(float));
+        bulkFile.read((char *)&value_in, sizeof(float));
+        TArr_[i] = T_in;
+        bulkArr_[i] = value_in;
     }
 
     bulkFile.close();

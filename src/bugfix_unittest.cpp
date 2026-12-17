@@ -41,6 +41,7 @@
 #include "pretty_ostream.h"
 #include "read_in_parameters.h"
 #include "reconst.h"
+#include "transport_coeffs.h"
 #include "u_derivative.h"
 #include "util.h"
 
@@ -3544,4 +3545,86 @@ TEST_CASE("Device kernels reproduce the causality limiter of Advance") {
         }
     }
     gLumpyWScale = 1.;
+}
+
+TEST_CASE("Viscosities read from files are the tabulated values") {
+    // EOS/shear_1DGen.bin and EOS/bulk_1DGen.bin hold 100 pairs of floats
+    // (T [GeV], value) on one uniform T grid.  The reader used to copy each
+    // float into the first four bytes of a double: every T and every value
+    // became a denormal number and the run had no viscosity, silently.
+    const int n = 100;
+    const double T0 = 0.05, dT = 0.0075;  // GeV
+    auto shear = [](double T) { return 0.08 + 0.4 * std::abs(T - 0.2); };
+    auto bulk = [](double T) {
+        return 0.1 / (1. + (T - 0.18) * (T - 0.18) / (0.05 * 0.05));
+    };
+    const std::string dir = makeTempDir();
+    REQUIRE(mkdir((dir + "/EOS").c_str(), 0700) == 0);
+    for (int which = 0; which < 2; which++) {
+        std::ofstream f(
+            dir + (which == 0 ? "/EOS/shear_1DGen.bin" : "/EOS/bulk_1DGen.bin"),
+            std::ios::binary);
+        for (int i = 0; i < n; i++) {
+            const float T = static_cast<float>(T0 + i * dT);
+            const float v = static_cast<float>(which == 0 ? shear(T) : bulk(T));
+            f.write(reinterpret_cast<const char *>(&T), sizeof(float));
+            f.write(reinterpret_cast<const char *>(&v), sizeof(float));
+        }
+    }
+    InitData DATA = defaultParameters(
+        "T_dependent_Shear_to_S_ratio 23\nT_dependent_zeta_over_s 23\n");
+    REQUIRE(DATA.T_dependent_shear_to_s == 23);
+    REQUIRE(DATA.T_dependent_bulk_to_s == 23);
+    inDirectory(dir, [&]() {
+        TransportCoeffs coeffs(DATA);
+        const double hbarc = Util::hbarc;
+        // on a node, between two nodes, and beyond both ends (constant)
+        for (const double T : {0.05, 0.1250, 0.12875, 0.2, 0.4321, 0.7925}) {
+            CAPTURE(T);
+            const double Tlo = T0 + dT * std::floor((T - T0) / dT + 1e-9);
+            const double w = (T - Tlo) / dT;
+            // linear interpolation of the float values, as the code does
+            const double etaRef =
+                (1. - w) * static_cast<float>(shear(static_cast<float>(Tlo)))
+                + w * static_cast<float>(shear(static_cast<float>(Tlo + dT)));
+            const double zetaRef =
+                (1. - w) * static_cast<float>(bulk(static_cast<float>(Tlo)))
+                + w * static_cast<float>(bulk(static_cast<float>(Tlo + dT)));
+            CHECK(
+                coeffs.get_eta_over_s(T / hbarc, 0.)
+                == doctest::Approx(etaRef).epsilon(1e-5));
+            CHECK(
+                coeffs.get_zeta_over_s(T / hbarc, 0.)
+                == doctest::Approx(zetaRef).epsilon(1e-5));
+        }
+        CHECK(
+            coeffs.get_eta_over_s(0.01 / hbarc, 0.)
+            == doctest::Approx(shear(0.05)).epsilon(1e-5));
+        CHECK(
+            coeffs.get_zeta_over_s(2.0 / hbarc, 0.)
+            == doctest::Approx(bulk(0.7925)).epsilon(1e-5));
+    });
+}
+
+TEST_CASE("Cells frozen out at the first time step are per unit rapidity") {
+    // Do_FreezeOut_lowtemp writes the cells with epsFO_low < e < epsFO at
+    // tau_0 on an equal-tau surface.  In a boost-invariant run every other
+    // surface element is per unit rapidity (DETA = 1 in
+    // FindFreezeOutSurface_boostinvariant_Cornelius), but these cells were
+    // written with delta_eta = 0.1, the placeholder read_in_parameters sets,
+    // so a sampler gave them a tenth of their particles.
+    InitData DATA = defaultParameters();
+    REQUIRE(DATA.boost_invariant);
+    REQUIRE(DATA.delta_eta == doctest::Approx(0.1));
+    DATA.delta_x = 0.4;
+    DATA.delta_y = 0.3;
+    DATA.fac_x = 1;
+    DATA.fac_y = 2;
+    CHECK(Evolve::equalTauSurfaceElement(DATA) == doctest::Approx(0.4 * 0.6));
+    // (3+1)-d: the rapidity width of the cell, as before
+    DATA.boost_invariant = false;
+    DATA.delta_eta = 0.25;
+    CHECK(
+        Evolve::equalTauSurfaceElement(DATA)
+        == doctest::Approx(0.4 * 0.6 * 0.25));
 }

@@ -1970,6 +1970,14 @@ int Evolve::FreezeOut_equal_tau_Surface(double tau, Fields &arena_current) {
     return (0);
 }
 
+double Evolve::equalTauSurfaceElement(const InitData &DATA) {
+    // d^3 sigma is per unit rapidity in a boost-invariant run, as in
+    // FindFreezeOutSurface_boostinvariant_Cornelius (delta_eta is a
+    // placeholder there: read_in_parameters sets it to 0.1)
+    const double DETA = (DATA.boost_invariant ? 1.0 : DATA.delta_eta);
+    return (DATA.fac_x * DATA.delta_x * DATA.fac_y * DATA.delta_y * DETA);
+}
+
 void Evolve::FreezeOut_equal_tau_Surface_XY(
     double tau, int ieta, Fields &arena_current, int thread_id, double epsFO) {
     const bool surface_in_binary = DATA.freeze_surface_in_binary;
@@ -1998,11 +2006,9 @@ void Evolve::FreezeOut_equal_tau_Surface_XY(
 
     const int fac_x = DATA.fac_x;
     const int fac_y = DATA.fac_y;
-    const int fac_eta = 1;
 
-    const double DX = fac_x * DATA.delta_x;
-    const double DY = fac_y * DATA.delta_y;
-    const double DETA = fac_eta * DATA.delta_eta;
+    // surface normal vector d^3 \sigma_\mu
+    const double FULLSU[] = {equalTauSurfaceElement(DATA), 0.0, 0.0, 0.0};
 
     double eta = DATA.etaAt(ieta);
     for (int ix = 0; ix < nx - fac_x; ix += fac_x) {
@@ -2015,9 +2021,6 @@ void Evolve::FreezeOut_equal_tau_Surface_XY(
             // judge intersection
             if (arena_current.e_[fieldIdx] > epsFO) continue;
             if (arena_current.e_[fieldIdx] < epsFO_low) continue;
-
-            // surface normal vector d^3 \sigma_\mu
-            const double FULLSU[] = {DX * DY * DETA, 0.0, 0.0, 0.0};
 
             // get positions of the freeze-out surface
             const double tau_center = tau;
