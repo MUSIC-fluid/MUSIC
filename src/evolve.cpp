@@ -767,7 +767,7 @@ void Evolve::FreezeOut_equal_tau_Surface_XY(double tau, int ieta,
 
     const double DX   = fac_x*DATA.delta_x;
     const double DY   = fac_y*DATA.delta_y;
-    const double DETA = fac_eta*DATA.delta_eta;
+    const double DETA = (DATA.boost_invariant ? 1.0 : DATA.delta_eta);
 
     double eta = (DATA.delta_eta)*ieta - (DATA.eta_size)/2.0;
     for (int ix = 0; ix < nx - fac_x; ix += fac_x) {
