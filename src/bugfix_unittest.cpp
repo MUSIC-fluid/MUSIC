@@ -1387,3 +1387,26 @@ TEST_CASE("Viscosities read from files are the tabulated values") {
               == doctest::Approx(bulk(0.7925)).epsilon(1e-5));
     });
 }
+
+TEST_CASE("Cells frozen out at the first time step are per unit rapidity") {
+    // Do_FreezeOut_lowtemp writes the cells with epsFO_low < e < epsFO at
+    // tau_0 on an equal-tau surface.  In a boost-invariant run every other
+    // surface element is per unit rapidity (DETA = 1 in
+    // FindFreezeOutSurface_boostinvariant_Cornelius), but these cells were
+    // written with delta_eta = 0.1, the placeholder read_in_parameters sets,
+    // so a sampler gave them a tenth of their particles.
+    InitData DATA = defaultParameters();
+    REQUIRE(DATA.boost_invariant);
+    REQUIRE(DATA.delta_eta == doctest::Approx(0.1));
+    DATA.delta_x = 0.4;
+    DATA.delta_y = 0.3;
+    DATA.fac_x = 1;
+    DATA.fac_y = 2;
+    CHECK(Evolve::equalTauSurfaceElement(DATA) == doctest::Approx(0.4 * 0.6));
+    // (3+1)-d: the rapidity width of the cell, as before
+    DATA.boost_invariant = false;
+    DATA.delta_eta = 0.25;
+    CHECK(
+        Evolve::equalTauSurfaceElement(DATA)
+        == doctest::Approx(0.4 * 0.6 * 0.25));
+}

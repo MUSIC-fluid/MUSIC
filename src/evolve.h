@@ -52,6 +52,9 @@ class Evolve {
         double tau, Fields *&fpPrev, Fields *&fpCurr, Fields *&fpNext);
 
     int FreezeOut_equal_tau_Surface(double tau, Fields &arena_current);
+    //! d^3 sigma_tau, without the factor tau, of a cell frozen out on an
+    //! equal-tau surface: per unit rapidity in a boost-invariant run
+    static double equalTauSurfaceElement(const InitData &DATA);
     void FreezeOut_equal_tau_Surface_XY(
         double tau, int ieta, Fields &arena_current, int thread_id,
         double epsFO);
