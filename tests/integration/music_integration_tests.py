@@ -50,6 +50,10 @@ golden numbers.
   tatb_source           the TATB source (112) deposits the same E, Pz and
                         N_B as the TATB initial condition (111), and both
                         match the model totals sqrt(s)/2 (N_A + N_B)
+  averaged_source       the event-averaged string source of 3dMCGlauber
+                        (132) deposits its E, P, N_B and N_Q totals in one
+                        time step at Initial_time_tau_0 and on the file's
+                        grid; they are conserved afterwards
   emission              online photon and dilepton spectra agree with the
                         standalone integrator at full and coarse resolution
   memory_history        the in-memory hydro history reproduces the
@@ -1582,6 +1586,101 @@ def test_gpu_backend_gubser_viscous(r):
             errors[0][1], gpu_name(b), errors[b][1]))
 
 
+def _write_averaged_source(path, n=41, size=12.0, neta=49, eta_size=12.0):
+    """a file of 3dMCGlauber's event-averaged source (Initial_profile 132):
+    s^mu = int dtau tau J^mu [GeV/fm^2] and s_B, s_Q [1/fm^2] of a few
+    Gaussian blobs, each at a momentum rapidity y = 1.2 eta_s + 0.1 (net
+    Pz) with a radial flow; returns the totals E, Px, Py, Pz, N_B, N_Q"""
+    eta = np.linspace(-eta_size / 2., eta_size / 2., neta)
+    x = np.linspace(-size / 2., size / 2., n)
+    ETA, X, Y = np.meshgrid(eta, x, x, indexing="ij")
+    s = np.zeros((6,) + ETA.shape)
+    for xc, yc, etac, e0, nb in ((0.8, 0., 0., 20., 0.3),
+                                 (-1.0, 0.5, 1.5, 12., 1.0),
+                                 (0.2, -0.9, -1.8, 10., 0.8)):
+        dx, dy = X - xc, Y - yc
+        g = np.exp(-(dx**2 + dy**2) / (2 * 1.0**2)
+                   - (ETA - etac)**2 / (2 * 0.6**2))
+        rap = 1.2 * ETA + 0.1
+        r = np.hypot(dx, dy)
+        flow = 0.2 * r
+        phi = np.arctan2(dy, dx)
+        s[0] += e0 * g * np.cosh(rap - ETA) * np.cosh(flow)
+        s[1] += e0 * g * np.sinh(flow) * np.cos(phi)
+        s[2] += e0 * g * np.sinh(flow) * np.sin(phi)
+        s[3] += e0 * g * np.sinh(rap - ETA) * np.cosh(flow)
+        s[4] += nb * g
+        s[5] += 0.4 * nb * g
+    deta, dx = eta[1] - eta[0], x[1] - x[0]
+    header = np.array([1, 9, neta, n, n, eta[0], deta, x[0], dx, x[0], dx,
+                       1, 0, 0, 0, 0], dtype=np.float32)
+    rows = np.stack([ETA, X, Y] + list(s), axis=-1).astype(np.float32)
+    with open(path, "wb") as f:
+        header.tofile(f)
+        rows.tofile(f)
+    # the totals of the float32 values that MUSIC reads
+    s = rows[..., 3:].astype(np.float64)
+    ch, sh = np.cosh(ETA), np.sinh(ETA)
+    vol = deta * dx * dx
+    return {"E": np.sum(s[..., 0] * ch + s[..., 3] * sh) * vol,
+            "Px": np.sum(s[..., 1]) * vol, "Py": np.sum(s[..., 2]) * vol,
+            "Pz": np.sum(s[..., 0] * sh + s[..., 3] * ch) * vol,
+            "N_B": np.sum(s[..., 4]) * vol, "N_Q": np.sum(s[..., 5]) * vol}
+
+
+def averaged_source_params(tau_s=0.6, duration=1.0, **kw):
+    params = base_params(
+        Initial_profile=132,
+        Initial_Distribution_input_filename="averaged_source.dat",
+        Include_Rhob_Yes_1_No_0=1,
+        Include_QS_Yes_1_No_0=1,
+        boost_invariant=0,
+        Initial_time_tau_0=tau_s,
+        Total_evolution_time_tau=duration,
+        Delta_Tau=0.02,
+        # the grid of the file is used, whatever the input says
+        Eta_grid_size=8.0, Grid_size_in_eta=9,
+        X_grid_size_in_fm=10.0, Y_grid_size_in_fm=10.0,
+        Grid_size_in_x=11, Grid_size_in_y=11,
+    )
+    params.update(kw)
+    return params
+
+
+def test_averaged_source(r):
+    wd = r.workdir("averaged_source")
+    totals = _write_averaged_source(os.path.join(wd, "averaged_source.dat"))
+    tau_s = 0.6
+    log, _, _ = r.run(wd, averaged_source_params(tau_s=tau_s))
+    check("the hydro grid is the grid of" in log,
+          "the input grid was not replaced by the file's grid")
+    data = np.loadtxt(os.path.join(wd, "global_conservation_laws.dat"))
+    tau = data[:, 0]
+    names = ("E", "Px", "Py", "Pz", "N_B", "N_Q")
+    cols = (1, 2, 3, 4, 5, 6)
+    print("    file: E = {:.5g} GeV, Pz = {:.5g} GeV, N_B = {:.5g}, "
+          "N_Q = {:.5g}".format(totals["E"], totals["Pz"], totals["N_B"],
+                                totals["N_Q"]))
+    # nothing before tau_s; half of it in the step that ends at tau_s (the
+    # first stage of the deposit); all of it from tau_s + dtau on
+    dtau = tau[1] - tau[0]  # after the CFL reset on the file's grid
+    before = tau < tau_s - dtau / 2.
+    after = tau > tau_s + dtau / 2.
+    check(np.any(before) and np.any(after), "no rows before and after tau_s")
+    report("max E before tau_s / E_file",
+           np.max(np.abs(data[before, 1])) / totals["E"], 1e-6)
+    i = int(np.argmin(np.abs(tau - tau_s)))
+    report("|E(tau_s) / (E_file / 2) - 1|", rel(data[i, 1], totals["E"] / 2.),
+           1e-6)
+    for name, c in zip(names, cols):
+        scale = totals["E"] if name in ("Px", "Py", "Pz") else totals[name]
+        report("max |{} - {}_file| / {}".format(
+            name, name, "E_file" if scale is totals["E"] else name + "_file"),
+            np.max(np.abs(data[after, c] - totals[name])) / scale, 1e-6)
+    check(abs(totals["Pz"]) > 0.01 * totals["E"],
+          "the test source should carry net Pz")
+
+
 def _write_strings_event(path, ncopy=40, seed=11):
     """a strings event (Initial_profile 13) from the three strings of
     tests/test_source_terms: copies moved in the transverse plane and
@@ -1671,6 +1770,13 @@ def test_gpu_backend_sources(r):
         p["Include_Bulk_Visc_Yes_1_No_0"] = 0
         return p
     cases.append(("strings viscous", strings))
+
+    def averaged(wd, backend):
+        _write_averaged_source(os.path.join(wd, "averaged_source.dat"))
+        p = averaged_source_params(**gpu(backend))
+        p.update(visc)
+        return p
+    cases.append(("averaged source viscous", averaged))
     limits = dict(GPU_LIMITS)
     for name, make in cases:
         res = {}
@@ -2120,6 +2226,7 @@ TESTS = [
     ("bjorken_rk_order", test_bjorken_rk_order),
     ("gubser_face_reconstruction", test_gubser_face_reconstruction),
     ("tatb_source", test_tatb_source),
+    ("averaged_source", test_averaged_source),
     ("emission", test_emission),
     ("memory_history", test_memory_history),
     ("gpu_backend", test_gpu_backend),

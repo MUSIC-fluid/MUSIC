@@ -13,6 +13,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <memory>
 #include <regex>
 #include <set>
@@ -36,6 +37,7 @@
 #include "hydro_source_TATB.h"
 #include "hydro_source_Tmunu.h"
 #include "hydro_source_ampt.h"
+#include "hydro_source_event_averaged.h"
 #include "hydro_source_strings.h"
 #include "music.h"
 #include "pretty_ostream.h"
@@ -654,6 +656,159 @@ TEST_CASE("HydroSourceTmunu: pi^{x eta} is scaled by tau0 like u^eta") {
     const double expected =
         (4. / 3. * eps * utau * ueta + pitaueta) / DATA.delta_tau;
     CHECK(j_mu[3] == doctest::Approx(expected).epsilon(1e-10));
+}
+
+//! a file of 3dMCGlauber's event-averaged source (Initial_profile 132) on a
+//! neta x nx x ny grid, with s^mu, s_B, s_Q of cell c = value(c, column)
+template <typename F>
+std::string writeAveragedSource(
+    const std::string &dir, int neta, int nx, int ny, F value,
+    int ncol = HydroSourceEventAveraged::kNColumns, long extraCells = 0) {
+    const std::string path = dir + "/averaged_source.dat";
+    std::ofstream f(path.c_str(), std::ios::binary);
+    const float etaMin = -1., deta = 0.5, xMin = -2., dx = 1., yMin = -1.5,
+                dy = 0.5;
+    const float header[HydroSourceEventAveraged::kHeaderSize] = {
+        1.f,
+        static_cast<float>(ncol),
+        static_cast<float>(neta),
+        static_cast<float>(nx),
+        static_cast<float>(ny),
+        etaMin,
+        deta,
+        xMin,
+        dx,
+        yMin,
+        dy,
+        7.f,
+        0.f,
+        0.f,
+        0.f,
+        0.f};
+    f.write(reinterpret_cast<const char *>(header), sizeof(header));
+    const long ncell = static_cast<long>(neta) * nx * ny + extraCells;
+    for (long c = 0; c < ncell; c++) {
+        const int ieta = static_cast<int>(c / (nx * ny));
+        const int ix = static_cast<int>((c / ny) % nx);
+        const int iy = static_cast<int>(c % ny);
+        float row[9] = {etaMin + ieta * deta, xMin + ix * dx, yMin + iy * dy};
+        for (int k = 3; k < 9; k++) row[k] = value(c, k);
+        f.write(reinterpret_cast<const char *>(row), sizeof(row));
+    }
+    return path;
+}
+
+TEST_CASE("HydroSourceEventAveraged: grid, deposit and totals") {
+    const std::string dir = makeTempDir();
+    const int neta = 5, nx = 5, ny = 7;
+    const auto value = [](long c, int k) {
+        return static_cast<float>(0.01 * (c + 1) * k);
+    };
+    InitData DATA = defaultParameters(
+        "Initial_profile 132\nboost_invariant 0\nInitial_time_tau_0 0.8\n");
+    DATA.initName = writeAveragedSource(dir, neta, nx, ny, value);
+    DATA.delta_tau = 0.02;
+    HydroSourceEventAveraged source(DATA);
+    CHECK(source.get_number_of_events() == 7);
+
+    // the hydro grid is the file's grid
+    CHECK(DATA.nx == nx);
+    CHECK(DATA.ny == ny);
+    CHECK(DATA.neta == neta);
+    CHECK(DATA.delta_x == doctest::Approx(1.));
+    CHECK(DATA.delta_y == doctest::Approx(0.5));
+    CHECK(DATA.delta_eta == doctest::Approx(0.5));
+    CHECK(DATA.xMin() == doctest::Approx(-2.));
+    CHECK(DATA.yMin() == doctest::Approx(-1.5));
+    CHECK(DATA.etaMin() == doctest::Approx(-1.));
+    CHECK(DATA.x_size == doctest::Approx(4.));
+
+    // deposited at Initial_time_tau_0, in one stage time
+    const double tau = 0.8;
+    CHECK(source.get_source_tau_min() == tau);
+    CHECK(source.get_source_tau_max() == tau);
+    CHECK(source.is_active_at(tau));
+    for (double sign : {-1., 1.}) {
+        CHECK(source.is_active_at(tau + sign * 0.49 * DATA.delta_tau));
+        CHECK_FALSE(source.is_active_at(tau + sign * 0.51 * DATA.delta_tau));
+    }
+
+    // J^mu = s^mu / (hbarc tau dtau) at the cell (ieta, ix, iy) = (3, 1, 4)
+    const long c = (3 * nx + 1) * ny + 4;
+    const double eta = DATA.etaAt(3), x = DATA.xAt(1), y = DATA.yAt(4);
+    const FlowVec u = {1., 0., 0., 0.};
+    EnergyFlowVec j_mu;
+    source.get_hydro_energy_source(tau, x, y, eta, u, j_mu);
+    for (int m = 0; m < 4; m++)
+        CHECK(
+            j_mu[m]
+            == doctest::Approx(
+                value(c, 3 + m) / (Util::hbarc * tau * DATA.delta_tau)));
+    CHECK(
+        source.get_hydro_rhob_source(tau, x, y, eta, u)
+        == doctest::Approx(value(c, 7) / (tau * DATA.delta_tau)));
+    CHECK(
+        source.get_hydro_rhoQ_source(tau, x, y, eta, u)
+        == doctest::Approx(value(c, 8) / (tau * DATA.delta_tau)));
+    DATA.use_rhoQS_to_rhoB_ratios = true;
+    DATA.ratio_q = 0.4;
+    CHECK(
+        source.get_hydro_rhoQ_source(tau, x, y, eta, u)
+        == doctest::Approx(0.4 * value(c, 7) / (tau * DATA.delta_tau)));
+
+    // nothing outside the stage at tau_s, off the file's cells or outside
+    // its grid
+    source.get_hydro_energy_source(tau + DATA.delta_tau, x, y, eta, u, j_mu);
+    CHECK(j_mu[0] == 0.);
+    source.get_hydro_energy_source(tau, x + 0.3, y, eta, u, j_mu);
+    CHECK(j_mu[0] == 0.);
+    source.get_hydro_energy_source(tau, x, y, 5., u, j_mu);
+    CHECK(j_mu[0] == 0.);
+    CHECK(source.get_hydro_rhob_source(tau, 10., y, eta, u) == 0.);
+
+    // the totals: sum (s^tau cosh eta + s^eta sinh eta) dx dy deta, ...
+    double E = 0., Pz = 0., NB = 0., NQ = 0.;
+    for (long k = 0; k < static_cast<long>(neta) * nx * ny; k++) {
+        const double etaK = DATA.etaAt(static_cast<int>(k / (nx * ny)));
+        E += value(k, 3) * cosh(etaK) + value(k, 6) * sinh(etaK);
+        Pz += value(k, 3) * sinh(etaK) + value(k, 6) * cosh(etaK);
+        NB += value(k, 7);
+        NQ += value(k, 8);
+    }
+    const double volume = 1. * 0.5 * 0.5;
+    double sE, sPz, sNB, sNQ;
+    source.get_totals(sE, sPz, sNB, sNQ);
+    CHECK(sE == doctest::Approx(E * volume));
+    CHECK(sPz == doctest::Approx(Pz * volume));
+    CHECK(sNB == doctest::Approx(NB * volume));
+    CHECK(sNQ == doctest::Approx(NQ * volume));
+}
+
+TEST_CASE("HydroSourceEventAveraged: invalid files are refused") {
+    const std::string dir = makeTempDir();
+    const auto one = [](long, int) { return 1.f; };
+    InitData DATA = defaultParameters(
+        "Initial_profile 132\nboost_invariant 0\nInitial_time_tau_0 0.8\n");
+    SUBCASE("missing file") { DATA.initName = dir + "/none.dat"; }
+    SUBCASE("other number of columns") {
+        DATA.initName = writeAveragedSource(dir, 3, 3, 3, one, 8);
+    }
+    SUBCASE("too short") {
+        DATA.initName = writeAveragedSource(dir, 3, 3, 3, one, 9, -1);
+    }
+    SUBCASE("too long") {
+        DATA.initName = writeAveragedSource(dir, 3, 3, 3, one, 9, 1);
+    }
+    SUBCASE("not finite") {
+        DATA.initName = writeAveragedSource(dir, 3, 3, 3, [](long c, int) {
+            return (c == 5 ? std::numeric_limits<float>::quiet_NaN() : 1.f);
+        });
+    }
+    SUBCASE("boost invariant") {
+        DATA.initName = writeAveragedSource(dir, 3, 3, 3, one);
+        DATA.boost_invariant = true;
+    }
+    CHECK_THROWS_AS(HydroSourceEventAveraged source(DATA), std::runtime_error);
 }
 
 // ---------------------------------------------------------------------------

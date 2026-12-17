@@ -38,6 +38,13 @@ initial_condition_dict = {
                              #     in the transverse plane from files
                              # 12: read in initial 3d profiles for e and rhob
                              # 13: dynamical initialization
+                             # 131: as 13, each string deposited at once at
+                             #      its tau_form
+                             # 132: event-averaged string source of
+                             #      3dMCGlauber (event_averaged_source = 1),
+                             #      deposited at once at Initial_time_tau_0
+                             #      on the grid of its file
+                             #      (Initial_Distribution_input_filename)
                              # 101: initial condition from UMN
 
     'initialize_with_entropy': 0,   # 0: with energy density

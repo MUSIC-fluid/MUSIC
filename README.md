@@ -73,6 +73,15 @@ Near beam rapidity, MUSIC reduces each string's Gaussian width to keep both ends
 three-sigma edges inside the beam rapidity when a width of at least 0.1
 allows it.
 
+`Initial_profile 132` reads the event-averaged string source written by
+3dMCGlauber (`event_averaged_source 1`) from
+`Initial_Distribution_input_filename`. The file holds
+s^mu = int dtau tau J^mu (GeV/fm^2) and the baryon and electric charge
+sources (1/fm^2) of MUSIC's string source, averaged over events. MUSIC
+deposits all of it in one time step at `Initial_time_tau_0`, on the grid of
+the file, which replaces the grid of the input file
+([doc/event_averaged_string_source.md](doc/event_averaged_string_source.md)).
+
 To run hydro simulation, one can start by running the python script
 `generate_music_inputfile.py` (can be found in `utilites` folder) to generate input files and job running script.
 The job script can run under bash and qsub systems.  For some help information

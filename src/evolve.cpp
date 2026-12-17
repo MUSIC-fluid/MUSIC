@@ -235,7 +235,7 @@ int Evolve::EvolveIt(
         // either source before changing the mesh or time step.
         const bool gridSourceActive =
             (DATA.Initial_profile == 13 || DATA.Initial_profile == 131
-             || DATA.Initial_profile == 17)
+             || DATA.Initial_profile == 132 || DATA.Initial_profile == 17)
             && tau <= source_tau_max + DATA.delta_tau / 2.;
         // the dynamic coarsening is checked every coarsenCheckEvery steps,
         // the fixed schedule every NtauBlock steps
@@ -528,7 +528,8 @@ int Evolve::EvolveIt(
                 if (!syncCurrDuringStep) {
                     deviceHydro_->syncEtaWindow(*fpCurr, -0.5, 0.5);
                     if (DATA.Initial_profile == 13
-                        || DATA.Initial_profile == 131)
+                        || DATA.Initial_profile == 131
+                        || DATA.Initial_profile == 132)
                         deviceHydro_->syncEtaWindow(*fpCurr, -0.5, 5.0);
                 }
                 if (!DATA.boost_invariant) {
@@ -605,7 +606,8 @@ int Evolve::EvolveIt(
             grid_info.output_momentum_anisotropy_vs_tau(
                 tau, -0.5, 0.5, *fpCurr);
 
-            if (DATA.Initial_profile == 13 || DATA.Initial_profile == 131) {
+            if (DATA.Initial_profile == 13 || DATA.Initial_profile == 131
+                || DATA.Initial_profile == 132) {
                 grid_info.output_average_phase_diagram_trajectory(
                     tau, -0.5, 0.5, *fpCurr);
                 grid_info.output_average_phase_diagram_trajectory(

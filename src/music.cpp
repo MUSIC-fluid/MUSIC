@@ -18,6 +18,7 @@
 #include "hydro_source_TATB.h"
 #include "hydro_source_Tmunu.h"
 #include "hydro_source_ampt.h"
+#include "hydro_source_event_averaged.h"
 #include "hydro_source_strings.h"
 #include "init.h"
 
@@ -80,6 +81,11 @@ void MUSIC::generate_hydro_source_terms() {
     } else if (DATA.Initial_profile == 17) {
         auto hydro_source_ptr =
             std::shared_ptr<HydroSourceTmunu>(new HydroSourceTmunu(DATA));
+        add_hydro_source_terms(hydro_source_ptr);
+    } else if (DATA.Initial_profile == 132) {
+        // the event-averaged string source of 3dMCGlauber
+        auto hydro_source_ptr = std::shared_ptr<HydroSourceEventAveraged>(
+            new HydroSourceEventAveraged(DATA));
         add_hydro_source_terms(hydro_source_ptr);
     }
 }

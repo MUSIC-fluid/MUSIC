@@ -1040,8 +1040,11 @@ void check_parameters(InitData &parameter_list, std::string input_file) {
         music_message.flush("warning");
     }
 
+    // the string sources with a dynamic grid and the event-averaged source
+    // (132, the grid of its file) set the grid themselves
     if (parameter_list.neta < 2 && !parameter_list.boost_invariant
-        && !parameter_list.dynamicGridDetermination) {
+        && !parameter_list.dynamicGridDetermination
+        && parameter_list.Initial_profile != 132) {
         music_message << "Grid size in eta = " << parameter_list.neta
                       << "is too small for a (3+1)-d run! "
                       << "Please increase Grid_size_in_eta to be "

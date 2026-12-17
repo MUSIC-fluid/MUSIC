@@ -190,6 +190,30 @@ void Init::InitArena(
                       << " fm/c, dtau = " << DATA.delta_tau
                       << " fm/c, time steps = " << DATA.nt;
         music_message.flush("info");
+    } else if (DATA.Initial_profile == 132) {
+        // the event-averaged string source, deposited at tau_s in the RK
+        // stages of two steps: the evolution starts one step before tau_s
+        const double tauSource =
+            hydro_source_terms_ptr.lock()->get_source_tau_min();
+        if (DATA.resetDtau) {
+            // the CFL condition on the file's grid, in eta at tau0:
+            // dtau <= (tau_s - dtau) deta dtaudxRatio
+            const double etaRatio = DATA.delta_eta * DATA.dtaudxRatio;
+            DATA.delta_tau = std::min(
+                DATA.delta_tau, std::min(
+                                    std::min(
+                                        DATA.delta_x * DATA.dtaudxRatio,
+                                        DATA.delta_y * DATA.dtaudxRatio),
+                                    tauSource * etaRatio / (1. + etaRatio)));
+        }
+        DATA.delta_tau = std::min(DATA.delta_tau, 0.5 * tauSource);
+        DATA.tau0 = tauSource - DATA.delta_tau;
+        DATA.nt = static_cast<int>(DATA.tau_size / DATA.delta_tau + 0.5);
+        music_message << "Event-averaged source at tau = " << tauSource
+                      << " fm/c: tau0 = " << DATA.tau0
+                      << " fm/c, dtau = " << DATA.delta_tau
+                      << " fm/c, time steps = " << DATA.nt;
+        music_message.flush("info");
     } else if (DATA.Initial_profile == 30) {
         DATA.tau0 = hydro_source_terms_ptr.lock()->get_source_tau_min();
     } else if (DATA.Initial_profile == 42) {
@@ -336,7 +360,9 @@ void Init::InitTJb(Fields &arenaFieldsPrev, Fields &arenaFieldsCurr) {
         for (int ieta = 0; ieta < arenaFieldsCurr.nEta(); ieta++) {
             initial_with_zero_XY(ieta, arenaFieldsPrev, arenaFieldsCurr);
         }
-    } else if (DATA.Initial_profile == 13 || DATA.Initial_profile == 131) {
+    } else if (
+        DATA.Initial_profile == 13 || DATA.Initial_profile == 131
+        || DATA.Initial_profile == 132) {
         music_message.info("Initialize hydro with source terms");
 #pragma omp parallel for
         for (int ieta = 0; ieta < arenaFieldsCurr.nEta(); ieta++) {
